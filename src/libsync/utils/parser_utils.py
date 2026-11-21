@@ -150,4 +150,72 @@ def get_cli_argparser():
         help="Comma-separated: contextual,reinforce,dense,multi_duration (default: all)",
     )
 
+    # soulseek command
+    parser_soulseek = subparsers.add_parser(
+        LibsyncCommand.SOULSEEK.value,
+        help="search and download tracks from Soulseek",
+    )
+    soulseek_subparsers = parser_soulseek.add_subparsers(
+        title="subcommands",
+        required=True,
+        dest="subcommand",
+    )
+
+    def _add_common_soulseek_args(p: argparse.ArgumentParser) -> None:
+        p.add_argument(
+            "--auto",
+            action="store_true",
+            help="auto-pick the best candidate per track (no interactive TUI)",
+        )
+        p.add_argument(
+            "--no-tui",
+            dest="no_tui",
+            action="store_true",
+            help="disable the TUI; run headless and print progress to the terminal",
+        )
+        p.add_argument(
+            "--ignore-cache",
+            dest="ignore_cache",
+            action="store_true",
+            help="ignore cached Soulseek search results and search fresh",
+        )
+        p.add_argument(
+            "--download-dir",
+            dest="download_dir",
+            type=str,
+            default=None,
+            help="override the download directory (default: ~/.libsync/data/soulseek_downloads)",
+        )
+
+    # soulseek search subcommand (single track)
+    parser_ss_search = soulseek_subparsers.add_parser(
+        LibsyncCommand.SEARCH.value, help="search + download a single 'Artist - Title'"
+    )
+    parser_ss_search.add_argument(
+        "--query",
+        type=str,
+        required=True,
+        help="search string, e.g. 'Daft Punk - Around the World'",
+    )
+    _add_common_soulseek_args(parser_ss_search)
+
+    # soulseek list subcommand (many tracks from a file)
+    parser_ss_list = soulseek_subparsers.add_parser(
+        LibsyncCommand.LIST.value, help="search + download a want-list from a file"
+    )
+    parser_ss_list.add_argument(
+        "--from",
+        dest="source",
+        type=str,
+        required=True,
+        help="path to a .txt (one 'Artist - Title' per line) or .csv (artist,title columns)",
+    )
+    _add_common_soulseek_args(parser_ss_list)
+
+    # soulseek login-test subcommand
+    soulseek_subparsers.add_parser(
+        LibsyncCommand.LOGIN_TEST.value,
+        help="verify Soulseek credentials connect, then exit",
+    )
+
     return parser

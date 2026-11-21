@@ -13,6 +13,10 @@ class LibsyncCommand(str, Enum):
     FILE = "file"
     YOUTUBE = "youtube"
     EXPERIMENT = "experiment"
+    SOULSEEK = "soulseek"
+    SEARCH = "search"
+    LIST = "list"
+    LOGIN_TEST = "login-test"
 
 
 RekordboxTrackID = str

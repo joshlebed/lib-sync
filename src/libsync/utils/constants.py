@@ -56,6 +56,20 @@ SHAZAM_MIN_MATCHES = 2  # Minimum matches for detection
 SHAZAM_MIN_CONFIDENCE = 0.7  # Minimum composite confidence score
 
 
+# Soulseek configuration
+# Minimum seconds between consecutive searches. The server bans for ~30 min on
+# excessive searches (sldl uses ~34 searches / 220s ≈ 6.5s apart); stay under it.
+SOULSEEK_SEARCH_INTERVAL_S = float(os.environ.get("SOULSEEK_SEARCH_INTERVAL_S", "6.5"))
+# How long to collect streamed peer results after sending a search before ranking.
+SOULSEEK_SEARCH_COLLECT_S = float(os.environ.get("SOULSEEK_SEARCH_COLLECT_S", "6.0"))
+# Max simultaneous file transfers.
+SOULSEEK_MAX_CONCURRENT_DOWNLOADS = int(os.environ.get("SOULSEEK_MAX_CONCURRENT_DOWNLOADS", "3"))
+# Local listening port advertised to peers so they can reverse-connect for transfers.
+SOULSEEK_LISTEN_PORT = int(os.environ.get("SOULSEEK_LISTEN_PORT", "2234"))
+# Match score (0-1) at/above which a candidate is considered a confident match.
+SOULSEEK_CONFIDENT_MATCH_SCORE = 0.55
+
+
 # Flags
 
 USE_RB_TO_SPOTIFY_MATCHES_CACHE = True

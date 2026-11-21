@@ -128,6 +128,17 @@ def cli():
             experiments = args.experiments.split(",") if args.experiments != "all" else None
             asyncio.run(run_all_experiments(args.recording_audio_file_path, experiments))
 
+    elif command == LibsyncCommand.SOULSEEK:
+        # Soulseek defaults to INFO so users see search/download progress.
+        if verbose == 0:
+            logger.setLevel(logging.INFO)
+            for handler in logger.handlers:
+                handler.setLevel(logging.INFO)
+
+        from libsync.soulseek.runner import run_soulseek
+
+        run_soulseek(args)
+
     logger.info(f"total runtime: {(time.time() - start_time):.3f} seconds")
 
 

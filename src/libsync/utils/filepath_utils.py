@@ -50,6 +50,30 @@ def get_shazam_cache_dir() -> Path:
     return _get_subdir("shazam_cache")
 
 
+def get_soulseek_cache_dir() -> Path:
+    return _get_subdir("soulseek")
+
+
+def get_soulseek_download_dir() -> Path:
+    """Directory where Soulseek downloads land (override via SOULSEEK_DOWNLOAD_DIR)."""
+    override = os.environ.get("SOULSEEK_DOWNLOAD_DIR")
+    if override:
+        path = Path(override).expanduser()
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    return _get_subdir("soulseek_downloads")
+
+
+def get_soulseek_search_cache_path() -> str:
+    """Path to the SQLite cache of Soulseek search results."""
+    return str(get_soulseek_cache_dir() / "soulseek_search_cache.db")
+
+
+def get_soulseek_log_csv_path() -> str:
+    """Path to the CSV audit trail of want -> chosen download decisions."""
+    return str(get_data_dir() / "libsync_soulseek_log.csv")
+
+
 # Backwards-compatible module-level constants. These are snapshots taken at
 # import time; prefer the get_*() helpers above, which honor LIBSYNC_DATA_DIR at
 # call time. Kept because the id/ pipeline imports them directly.

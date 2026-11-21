@@ -6,6 +6,7 @@ tests don't hand-roll (and drift on) the dict shapes the production code expects
 
 from __future__ import annotations
 
+from libsync.soulseek.models import Candidate, WantedTrack
 from libsync.utils.rekordbox_library import (
     RekordboxLibrary,
     RekordboxPlaylist,
@@ -58,3 +59,41 @@ def make_spotify_track(
 def make_spotify_collection(*tracks: dict) -> dict[str, dict]:
     """A SpotifySongCollection: uri -> track object."""
     return {t["uri"]: t for t in tracks}
+
+
+def make_wanted(
+    artist: str = "Daft Punk",
+    title: str = "Around the World",
+    source: str = "test",
+) -> WantedTrack:
+    return WantedTrack(artist=artist, title=title, source=source)
+
+
+def make_candidate(
+    username: str = "dj_mike",
+    filename: str = r"music\Daft Punk - Around the World.flac",
+    filesize: int = 38_000_000,
+    extension: str = "flac",
+    bitrate: int | None = None,
+    duration_s: int | None = None,
+    sample_rate: int | None = None,
+    has_free_slots: bool = True,
+    queue_length: int = 0,
+    avg_speed: int = 2_000_000,
+    locked: bool = False,
+    score: float = 0.0,
+) -> Candidate:
+    return Candidate(
+        username=username,
+        filename=filename,
+        filesize=filesize,
+        extension=extension,
+        bitrate=bitrate,
+        duration_s=duration_s,
+        sample_rate=sample_rate,
+        has_free_slots=has_free_slots,
+        queue_length=queue_length,
+        avg_speed=avg_speed,
+        locked=locked,
+        score=score,
+    )

@@ -29,6 +29,12 @@ Homepage = "https://github.com/clobraico22/lib-sync"
 [project.scripts]
 libsync = "libsync.cli:main"
 
+[project.optional-dependencies]
+soulseek = [
+    "aioslsk==1.5.0",
+    "textual==8.2.7",
+]
+
 [dependency-groups]
 dev = [
     "ruff==0.12.2",
