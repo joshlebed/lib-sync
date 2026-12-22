@@ -8,6 +8,20 @@ Lib-Sync is a collection of tools for managing your music library across differe
 - **Analyze**: Analyze your Rekordbox library for insights and statistics
 - **Identify**: Identify songs from recordings or YouTube sets using audio fingerprinting
 
+## Offline library preview (source checkout)
+
+Run `python -m libsync.library scan /path/to/music` from an installed checkout.
+Save the JSON outside the music folder. Keep these inventories private.
+Use `python -m libsync.library preview base.json local.json server.json`
+to compare two scans against the last verified inventory shared by both sides.
+These commands work offline, independently of the Spotify sync command.
+
+Only flat folders are supported. The scanner hashes audio files and rejects
+empty, changing or ambiguous libraries. Review possible renames alongside
+their missing and added paths. Tag edits and audio replacements both change
+the file hash. A missing path needs investigation before any deletion.
+This preview makes no changes and does not establish a sync baseline.
+
 ## Installation from PyPI
 
 Please make sure you have Python 3.11 or newer (python --version).
