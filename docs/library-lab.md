@@ -15,6 +15,17 @@ profiles do not provide operating system account isolation.
    rename. A fresh scan on either side should show no differences.
 4. Stop with Ctrl+C. All lab files are temporary. Use only generated data.
 
+## Review with the keyboard
+
+Press `C` to check for changes, `/` to search and Enter to focus the list.
+Move with ↑ and ↓ or switch filters with `[` and `]`. Press `L` for the
+laptop version or `S` for the server version. The selection advances to the
+next undecided row. Undo with `U` and redo with Shift+U.
+
+Cmd+Enter or Ctrl+Enter opens the summary. Tab from Back to the apply
+button and press Enter to sync. Escape cancels the dialog. Press `?` for
+all shortcuts or to turn single-key shortcuts off.
+
 ## Rehearse recovery in a persistent test workspace
 
 Use an installed source checkout in a private shell. Keep the scratch
