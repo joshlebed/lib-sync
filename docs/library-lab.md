@@ -17,6 +17,10 @@ profiles do not provide operating system account isolation.
 
 ## Review with the keyboard
 
+The review screen uses a dark theme regardless of your system setting.
+A lavender bar marks the selected row. The remaining count turns from
+amber to mint when every change has a decision.
+
 Press `C` to check for changes, `/` to search and Enter to focus the list.
 Move with ↑ and ↓ or switch filters with `[` and `]`. Press `L` for the
 laptop version or `S` for the server version. The selection advances to the

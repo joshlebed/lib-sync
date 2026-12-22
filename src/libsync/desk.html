@@ -5,87 +5,98 @@
 <title>Libsync · Review</title>
 <style>
 :root {
-  color-scheme: light;
-  --bg:#f3f4f6; --paper:#fff; --soft:#f6f7f9; --ink:#16181d; --muted:#586070;
-  --line:#e4e7ec; --edge:#cfd4dc; --focus:#eef1f6;
-  --blue:#1767be; --orange:#ad4e10; --green:#067d66; --red:#b92e3c;
-}
-@media(prefers-color-scheme:dark){
-  :root {
-    color-scheme:dark;
-    --bg:#0e1013; --paper:#16181d; --soft:#1b1e24; --ink:#eceef2; --muted:#a0a7b4;
-    --line:#292d35; --edge:#404753; --focus:#252c36;
-    --blue:#75b3ff; --orange:#ffab68; --green:#49d7b9; --red:#ff858a;
-  }
+  color-scheme:dark;
+  --bg:#111318; --paper:#17191f; --soft:#1c1f26; --raised:#252933;
+  --ink:#f1f2f7; --muted:#a6adbf; --line:#2b2f39; --edge:#404654;
+  --accent:#b6acff; --focus:#2b2a40; --blue:#91c2ff; --orange:#f6bf7e;
+  --green:#73d8ba; --red:#ff9299;
 }
 * { box-sizing:border-box }
 [hidden] { display:none!important }
 body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; height:100dvh; display:flex; flex-direction:column }
-button,input { font:inherit; color:inherit; border:1px solid var(--edge); border-radius:7px; background:var(--paper); padding:5px 10px; min-height:31px; font-size:13px }
+button,input { font:inherit; color:inherit; border:1px solid var(--edge); border-radius:7px; background:var(--raised); padding:5px 10px; min-height:31px; font-size:13px }
 button { font-weight:550; cursor:pointer }
-button:hover:enabled { background:var(--focus) }
-button:disabled { opacity:.46; cursor:default }
-button.main,button.main:hover:enabled { background:var(--ink); color:var(--paper); border-color:transparent }
+button:hover:enabled { background:#303540; border-color:#5c6477 }
+button:disabled { opacity:.6; cursor:default }
+button.main { background:var(--accent); color:#18142b; border-color:transparent; font-weight:650 }
+button.main:hover:enabled { background:#cdc6ff; border-color:transparent }
+button.main:disabled { background:var(--raised); color:var(--muted); opacity:.78 }
+input { background:var(--bg); border-color:var(--line) }
+input::placeholder { color:var(--muted) }
+input[type=checkbox] { accent-color:var(--accent) }
 :focus-visible { outline:2px solid var(--blue); outline-offset:2px }
 h1,h2,p,ul,dl,dd { margin:0; padding:0 }
 h1 { font-size:16px; letter-spacing:-.35px }
 h2,.over { font-size:11px; letter-spacing:.075em; font-weight:650; text-transform:uppercase; color:var(--muted) }
 small,.muted,time { color:var(--muted); font-size:12px }
-kbd { display:inline-block; background:var(--paper); border:1px solid var(--edge); border-bottom-width:2px; border-radius:5px; min-width:20px; padding:1px 5px; text-align:center; font:600 11px/1.4 ui-monospace,monospace; color:var(--muted) }
+kbd { display:inline-block; background:var(--raised); border:1px solid var(--edge); border-bottom-width:2px; border-radius:5px; min-width:20px; padding:1px 5px; text-align:center; font:600 11px/1.4 ui-monospace,monospace; color:var(--muted) }
 .flex,header,footer,.tools,.bar,.nav,.line,.brand,.choices,.tabs { display:flex; align-items:center; gap:8px }
-header,.tools,.bar,footer { background:var(--paper); flex:none }
-header { min-height:55px; border-bottom:1px solid var(--line); padding:8px 15px; gap:16px }
+header,.tools,.bar,footer { background:var(--soft); flex:none }
+header { min-height:60px; border-bottom:1px solid var(--line); padding:8px 15px; gap:16px }
 .brand { gap:7px }
-.logo { width:22px; height:22px }
+.logo { width:25px; height:25px; color:var(--accent) }
 .tabs { padding:3px; background:var(--bg); gap:2px; border-radius:9px }
 .tabs button { min-height:28px; background:transparent; border:0; color:var(--muted) }
-.tabs [aria-pressed=true],.tabs button:hover:enabled { background:var(--paper); box-shadow:0 1px 3px #10192a20; color:var(--ink) }
-#progress { flex:1; max-width:365px; min-width:90px; font-size:12px; color:var(--muted) }
-#meter { margin-top:5px; height:6px; border-radius:6px; background:var(--line); overflow:hidden }
-#fill { background:var(--green); height:100%; width:0 }
+.tabs [aria-pressed=true],.tabs button:hover:enabled { background:var(--raised); box-shadow:0 1px 4px #0003; color:var(--ink) }
+#progress { flex:1; max-width:240px; min-width:90px; font-size:12px; color:var(--muted) }
+#meter { margin-top:5px; height:4px; border-radius:6px; background:var(--edge); overflow:hidden }
+#fill { background:var(--accent); height:100%; width:0 }
 .spacer { flex:1 }
-#device { max-width:25vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px }
+#device { color:var(--muted); max-width:25vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px }
 #message { padding:9px 16px; color:var(--red); background:var(--paper); border-bottom:1px solid var(--line) }
-main { display:grid; grid-template-columns:clamp(158px,16vw,216px) minmax(0,1fr) clamp(240px,26vw,355px); min-height:0; flex:1 }
+main { display:grid; grid-template-columns:clamp(182px,16vw,216px) minmax(0,1fr) clamp(240px,26vw,355px); min-height:0; flex:1 }
 aside { padding:16px; overflow:auto; overflow-wrap:anywhere }
-#side { padding:14px 8px; border-right:1px solid var(--line) }
+#side { padding:20px 8px; border-right:1px solid var(--line) }
 #side h2 { margin:0 9px 6px }
 #side h2:not(:first-child) { margin-top:22px }
 .filter { display:flex; align-items:center; gap:9px; width:100%; padding:5px 9px; background:transparent; border:1px solid transparent; font-weight:450; text-align:left }
-.filter small { margin-left:auto }
-.filter[aria-pressed=true] { background:var(--paper); border-color:var(--edge); font-weight:600 }
-.dot { width:8px; height:8px; background:currentColor; border-radius:50%; flex:none }
+.filter small { margin-left:auto; font-variant-numeric:tabular-nums }
+.filter[aria-pressed=true] { background:var(--focus); color:#d4cfff; font-weight:600 }
+.filter[aria-pressed=true] small { color:inherit }
+.filter:disabled { color:var(--muted) }
+.filter:disabled .icon { color:inherit }
+.icon { width:15px; height:15px; flex:none }
+.ready { color:var(--green) }
+.icon.all { color:inherit }
 .upload,.local { color:var(--blue) }
 .download,.server { color:var(--green) }
-.conflict,.rename,.replace,.todo { color:var(--orange) }
+.rename,.replace { color:var(--accent) }
+.conflict,.todo { color:var(--orange) }
 .delete { color:var(--red) }
 .tags,.all { color:var(--muted) }
 #center { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--paper) }
-.tools,.bar { padding:8px 12px; min-height:48px; border-bottom:1px solid var(--line) }
-.tools input { width:clamp(135px,18vw,300px); min-width:0; flex:1 }
+.tools,.bar { padding:10px 15px; min-height:54px; border-bottom:1px solid var(--line) }
+.tools label { display:flex; position:relative; align-items:center; min-width:115px; flex:1; max-width:345px }
+.tools label .icon { position:absolute; left:10px; color:var(--muted) }
+.tools input { width:100%; padding-left:32px }
 .tools button { padding-inline:8px }
 #rows { overflow-y:auto; flex:1; min-height:0; scroll-padding:3px; overscroll-behavior:contain }
-.track { padding:7px 12px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:83px minmax(0,1fr) 186px; align-items:center; gap:9px; min-height:44px; cursor:pointer }
+.track { padding:10px 15px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:83px minmax(0,1fr) 186px; align-items:center; gap:9px; min-height:50px; cursor:pointer }
 .track:hover { background:var(--soft) }
-.track.current { background:var(--focus); box-shadow:inset 3px 0 var(--ink) }
-.track:focus { outline:2px solid var(--ink); outline-offset:-2px }
+.track.current { background:var(--focus); box-shadow:inset 3px 0 var(--accent) }
+.track:focus-visible { outline:1px solid #8177c0; outline-offset:-1px }
 .kind { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:550 }
-.name { font-weight:550; font-size:13px; overflow-wrap:anywhere }
-.detail { color:var(--muted); font-size:12px; overflow-wrap:anywhere; margin-top:2px }
+.name { font-weight:600; font-size:14px; overflow-wrap:anywhere }
+.detail { color:var(--muted); font-size:12px; overflow-wrap:anywhere; margin-top:3px }
 .choices { gap:4px }
 .choices button { flex:1; padding:4px; line-height:1.2; min-height:29px; font-size:12px }
-.choices [aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:var(--ink) }
-.choices [aria-pressed=true]:hover:enabled { background:var(--muted) }
-.ready { text-align:right; color:var(--muted); font-size:12px }
+.local { --tint:#203452; --tone:var(--blue) }
+.server { --tint:#183c36; --tone:var(--green) }
+button:is(.local,.server) { background:var(--paper) }
+button:is(.local,.server):hover:enabled { border-color:var(--tone); background:var(--tint) }
+button:is(.local,.server)[aria-pressed=true] { background:var(--tone); border-color:var(--tone); color:var(--bg) }
+.ready { text-align:right; font-size:12px }
 .bar { border-top:1px solid var(--line); border-bottom:0; flex-wrap:wrap }
-#hint { font-size:12px; font-weight:600 }
+#hint { font-size:12px; font-weight:600; color:var(--orange) }
+#hint.resolved { color:var(--green) }
 #detail { border-left:1px solid var(--line); background:var(--soft) }
 #detail h2 { margin:0 0 9px }
-#detail section+section { margin-top:22px }
-#picked strong { display:block; font-size:17px; margin:5px 0 12px; line-height:1.3; letter-spacing:-.25px }
-#picked p { font-size:13px; margin:7px 0; white-space:pre-wrap }
+#picked:not([hidden]) + section { margin-top:24px; padding-top:20px; border-top:1px solid var(--edge) }
+#picked h2 { color:var(--accent) }
+#picked strong { display:block; font-size:20px; margin:5px 0 8px; line-height:1.3; letter-spacing:-.25px }
+#picked p { font-size:13px; margin:7px 0 15px; line-height:1.55; white-space:pre-wrap }
 #picked button { display:flex; text-align:left; align-items:center; gap:7px; width:100%; margin:5px 0; padding:8px }
-#picked button[aria-pressed=true] { border-color:currentColor; box-shadow:inset 2px 0 currentColor }
+#picked button[aria-pressed=true] kbd { color:inherit; background:#ffffff4a; border-color:#0003 }
 #picked button[aria-pressed=true]::after { content:"✓"; margin-left:auto }
 dl div,.line { display:flex; justify-content:space-between; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--line); gap:10px; font-size:12px }
 dt { color:var(--muted); flex:none }
@@ -93,24 +104,30 @@ dd { text-align:right }
 details { font-size:12px; color:var(--muted); margin-top:12px }
 summary { cursor:pointer }
 #folder { margin-top:6px; user-select:all }
-#empty { padding:40px 16px; text-align:center; flex:1 }
+#empty { display:flex; flex-direction:column; align-items:center; padding:36px 16px 10vh; text-align:center; flex:1; overflow:auto; justify-content:safe center }
+#emptyTitle { font-size:22px; letter-spacing:-.5px }
+#wave { display:flex; align-items:center; gap:4px; margin-bottom:20px; height:56px }
+#wave i { width:3px; border-radius:3px; background:var(--accent) }
+#empty button { margin-top:15px; padding:9px 16px }
 #empty p { color:var(--muted); font-size:13px; margin:6px auto; max-width:36ch }
 #history { overflow:auto; flex:1; padding:18px; background:var(--paper) }
 #history ul { max-width:850px; margin:10px auto }
 #history h2 { max-width:850px; margin:auto }
 #history li { padding:12px 0; font-size:14px }
-footer { padding:8px 14px; border-top:1px solid var(--line); gap:16px; font-size:12px; color:var(--muted); flex-wrap:wrap }
+footer { background:var(--bg); padding:8px 14px; border-top:1px solid var(--line); gap:16px; font-size:12px; color:var(--muted); flex-wrap:wrap }
 footer span { white-space:nowrap }
-dialog { background:var(--paper); color:inherit; border:1px solid var(--edge); width:min(425px,92vw); padding:20px; border-radius:12px; box-shadow:0 12px 45px #0002 }
-dialog::backdrop { background:#10151c66 }
+dialog { background:var(--paper); color:inherit; border:1px solid var(--edge); width:min(425px,92vw); padding:20px; border-radius:12px; box-shadow:0 16px 70px #0009 }
+dialog::backdrop { background:#06070bbb; backdrop-filter:blur(4px) }
 dialog strong { font-size:17px }
 dialog ul,dialog p { margin:12px 0 }
 dialog .line { font-size:13px }
 .dialog-end { display:flex; justify-content:flex-end; gap:8px; margin-top:18px }
 @media(max-width:1130px) {
-  .track { grid-template-columns:78px minmax(0,1fr); gap:4px }
+  .track { grid-template-columns:85px minmax(0,1fr); gap:4px }
   .choices { grid-column:2; max-width:220px }
-  .ready { display:none }
+  .track > .ready { display:none }
+  .tools .spacer { display:none }
+  #undo { margin-left:auto }
   header { gap:10px }
 }
 @media(max-width:840px) {
@@ -135,6 +152,7 @@ dialog .line { font-size:13px }
   .choices { grid-column:1; max-width:none; margin-top:3px }
   button,.choices button { min-height:38px }
   .tools { flex-wrap:wrap }
+  #total { display:none }
   .bar { position:sticky; bottom:0; z-index:1; padding:8px; gap:4px }
   .bar button { padding:6px 8px }
   .track { scroll-margin-block:60px }
@@ -142,7 +160,7 @@ dialog .line { font-size:13px }
 }
 </style>
 <header>
-  <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path stroke="var(--blue)" d="M3 10v4m4-8v12"/><path d="M12 3v18"/><path stroke="var(--orange)" d="M17 7v10m4-7v4"/></svg><h1>Libsync</h1></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path stroke="currentColor" d="M3 10v4m4-8v12"/><path d="M12 3v18"/><path stroke="currentColor" d="M17 7v10m4-7v4"/></svg><h1>Libsync</h1></div>
   <nav class="tabs" aria-label="View"><button id="review" aria-pressed="true">Review</button><button id="past" aria-pressed="false">History</button></nav>
   <div id="progress"><span id="counter">Manual sync</span><div id="meter"><div id="fill"></div></div></div>
   <div class="spacer"></div><span id="device"></span>
@@ -152,14 +170,17 @@ dialog .line { font-size:13px }
 <main id="work">
   <aside id="side" aria-label="Filter changes"></aside>
   <section id="center" aria-label="Review changes">
-    <div class="tools">
-      <input type="search" id="search" placeholder="Find a track  /" aria-label="Find a track" disabled>
+    <div class="tools" id="tools" hidden>
+      <label id="find"><input type="search" id="search" placeholder="Find a track  /" aria-label="Find a track" disabled></label>
       <small id="total"></small><div class="spacer"></div>
       <button id="undo" disabled title="Undo choice (U)">Undo</button><button id="redo" disabled title="Redo choice (Shift+U)">Redo</button>
+    </div>
+    <div id="empty">
+      <div id="wave" aria-hidden="true"></div>
+      <div role="status"><strong id="emptyTitle">Reading library…</strong><p id="emptyBody"></p></div>
       <button id="scan" class="main" disabled>Check for changes</button>
       <button id="resume" class="main" hidden>Resume sync</button>
     </div>
-    <div id="empty" role="status"><strong id="emptyTitle">Reading library…</strong><p id="emptyBody"></p></div>
     <div id="rows" aria-label="Changes" role="region" hidden></div>
     <div id="actions" class="bar" hidden>
       <span id="hint" role="status"></span><div class="spacer"></div>
@@ -179,7 +200,7 @@ dialog .line { font-size:13px }
 </main>
 <section id="history" hidden><h2>Sync history</h2><ul id="sessions"></ul></section>
 <footer>
-  <span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>L</kbd> Laptop</span><span><kbd>S</kbd> Server</span>
+  <span id="scanKey"><kbd>C</kbd> Check</span><span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>L</kbd> Laptop</span><span><kbd>S</kbd> Server</span>
   <span><kbd>U</kbd> Undo</span><span><kbd>/</kbd> Find</span><span><kbd>⌘</kbd> <kbd>↵</kbd> Review</span><span><kbd>?</kbd> Shortcuts</span>
 </footer>
 <dialog id="shortcuts" aria-labelledby="shortcutTitle">
@@ -216,6 +237,39 @@ function node(tag, text, style) {
   if (style) n.className = style;
   return n;
 }
+
+const symbols = {
+  all:'M3 4h6v6H3z M15 4h6v6h-6z M3 15h6v6H3z M15 15h6v6h-6z',
+  ready:'M4 12l5 5L20 6', todo:'M12 3a9 9 0 1 0 .01 0 M12 7v5l3 2',
+  conflict:'M12 3 2 21h20Z M12 10v4m0 3v.2', rename:'M4 16 17 3l4 4L8 20l-5 1Z M14 6l4 4',
+  replace:'M3 8h17l-4-4 M21 16H4l4 4', delete:'M12 3a9 9 0 1 0 .01 0 M8 12h8',
+  tags:'M3 3h9l10 10-9 9L3 12Z M8 8h.2', upload:'M12 17V3m-6 6 6-6 6 6 M4 17v4h16v-4',
+  download:'M12 3v14m-6-6 6 6 6-6 M4 17v4h16v-4', search:'M10 3a7 7 0 1 0 .01 0 M15 15l6 6'
+};
+function icon(key) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns,'svg');
+  const path = document.createElementNS(ns,'path');
+  svg.setAttribute('class','icon '+key);
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',symbols[key] || symbols.all);
+  path.setAttribute('fill','none');
+  path.setAttribute('stroke','currentColor');
+  path.setAttribute('stroke-width','1.8');
+  path.setAttribute('stroke-linejoin','round');
+  path.setAttribute('stroke-linecap','round');
+  svg.append(path);
+  return svg;
+}
+$('find').prepend(icon('search'));
+const wave = [4,8,5,12,19,11,26,18,37,17,25,46,30,56,24,34,15,29,18,38,20,12,22,13,7,11,5,7,4];
+wave.forEach((height,i)=>{
+  const bar = node('i','');
+  bar.style.height = height+'px';
+  bar.style.opacity = 1 - Math.abs(i-14)/17;
+  $('wave').append(bar);
+});
 
 function timestamp(value) {
   if (!value) return 'Never';
@@ -281,12 +335,14 @@ function controls() {
   $('counter').textContent = plan ? count(decisions.size) + ' of ' + count(n) + ' ready' : 'Manual sync';
   $('meter').hidden = !n;
   $('fill').style.width = (n ? 100 * decisions.size / n : 0) + '%';
+  $('tools').hidden = !plan;
+  $('hint').classList.toggle('resolved', !missing);
   $('actions').hidden = !plan?.token;
   $('hint').textContent = missing ? count(missing)+' remaining' : 'Ready to sync';
   $('confirm').disabled = working || !plan?.token || missing > 0;
   $('resume').hidden = !pending;
   $('resume').disabled = working;
-  $('scan').hidden = pending || !!plan;
+  $('scan').hidden = $('scanKey').hidden = pending || !!plan;
   $('scan').disabled = working;
   $('undo').hidden = $('redo').hidden = !plan;
   $('undo').disabled = !undo.length;
@@ -357,7 +413,7 @@ function trackRow(item) {
   row.onclick = e => { if (!e.target.closest('button')) move(item.id); };
   const label = item.kind === 'delete' ? 'missing' : item.kind;
   const kind = node('span','','kind '+item.kind);
-  kind.append(node('i','','dot'),document.createTextNode(label[0].toUpperCase()+label.slice(1)));
+  kind.append(icon(item.kind),document.createTextNode(label[0].toUpperCase()+label.slice(1)));
   const copy = node('div','');
   copy.append(node('div',item.name,'name'));
   if (!item.default || item.kind==='tags') copy.append(node('p',item.detail,'detail'));
@@ -399,7 +455,7 @@ for (const [k, label] of Object.entries(filters)) {
   if (k === 'all' || k === 'conflict') $('side').append(node('h2', k === 'all' ? 'Review' : 'Change type'));
   const b = node('button','','filter');
   b.id = 'filter-'+k;
-  b.append(node('i','','dot '+k),node('span',label),node('small','0'));
+  b.append(icon(k),node('span',label),node('small','0'));
   b.onclick = () => setFilter(k);
   $('side').append(b);
 }
@@ -476,7 +532,7 @@ async function request(action) {
       statusView(result);
       if (pending) empty('Interrupted sync', 'Resume the previously approved changes before scanning again.');
       else if (applying) empty('Sync complete', 'Check for changes again after your next edit.');
-      else empty('Ready to compare', 'Check for changes when you want to sync.');
+      else empty('Ready to compare', 'Review changes before syncing your library.');
     }
   } catch (err) {
     reset();

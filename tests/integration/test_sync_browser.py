@@ -74,7 +74,9 @@ def test_pg_browser_roundtrip(tmp_path, monkeypatch):
             page = browser.new_page(viewport={"width": 1120 if index == 0 else 375, "height": 800})
             page.set_default_timeout(7500)
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.emulate_media(color_scheme="light")
             page.goto(url)
+            assert page.locator("html").evaluate("el => getComputedStyle(el).colorScheme") == "dark"
             page.locator("#scan").click()
             page.locator(".choices").first.wait_for()
             assert page.locator("#confirm").is_disabled()
