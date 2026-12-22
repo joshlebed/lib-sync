@@ -72,7 +72,9 @@ Run `make check` with the development environment installed. The additional
 browser test needs Playwright with Chromium, psycopg and PostgreSQL binaries.
 Set `LIBSYNC_PG_BIN` to the directory containing initdb and pg_ctl and
 `LIBSYNC_BROWSER_TEST=1`. Set `LIBSYNC_BROWSER_CHANNEL=chrome` to use installed
-Chrome. The test starts private Unix-socket clusters in fresh temporary
+Chrome. With downloaded Chromium, set `PLAYWRIGHT_BROWSERS_PATH` to the same
+absolute directory for installation and testing. The test uses an isolated
+home directory, so it cannot see the normal browser cache. It starts private Unix-socket clusters in fresh temporary
 directories and builds a second cluster from a laptop backup. It ignores
 the normal hub DSN. See the library-lab workflow for the Linux setup.
 
