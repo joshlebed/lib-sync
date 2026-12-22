@@ -8,6 +8,19 @@ Lib-Sync is a collection of tools for managing your music library across differe
 - **Analyze**: Analyze your Rekordbox library for insights and statistics
 - **Identify**: Identify songs from recordings or YouTube sets using audio fingerprinting
 
+## Try the two-user sync lab
+
+From a checkout with uv, run `make lab`. Open the two local links in the
+terminal. Start with Jade and choose **Check for changes**. Review a rename,
+an upload, a download and two competing values for the same tag. Confirm,
+then check Indigo. The lab generates its own WAVs and uses temporary client
+folders and a temporary local server. Ctrl+C ends the session and discards
+the lab. Do not put personal files in it.
+
+See the [testing and recovery guide](docs/library-lab.md) for the CLI,
+PostgreSQL rehearsal and current limits. This is an experimental sync engine.
+The existing `libsync sync` command still talks to Spotify.
+
 ## Offline library preview (source checkout)
 
 Run `python -m libsync.library scan /path/to/music` from an installed checkout.

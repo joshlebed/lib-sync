@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library sync · Libsync</title>
+<style>
+:root {
+  --ink: #19221f; --quiet: #59645f; --line: #dce2de; --accent: #165e47;
+  --pale: #e3f2eb; --amber: #8c4704;
+  font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: #f6f8f6;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p, dl, dd, ul { margin: 0 }
+.wrap { width: min(980px, 92%); margin: auto }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.between { justify-content: space-between }
+header { background: white; border-bottom: 1px solid var(--line) }
+header .wrap { min-height: 68px }
+.brand { font-size: 22px; font-weight: 750; letter-spacing: -1px; gap: 9px }
+svg { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.brand svg { background: var(--accent); color: white; width: 32px; height: 32px; border-radius: 9px; padding: 5px }
+main { padding: clamp(26px, 5vw, 54px) 0 }
+h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.16; letter-spacing: -.045em }
+h2 { font-size: 20px; letter-spacing: -.03em }
+h3 { font-size: 16px }
+p, dt, small, .muted { color: var(--quiet) }
+small, dt { font-size: 13px }
+dd { margin-top: 4px; font-weight: 550; font-variant-numeric: tabular-nums }
+button, select, input {
+  font: inherit; font-size: 14px; padding: 10px 14px; color: inherit;
+  border: 1px solid #cdd5cf; border-radius: 9px; background: white; min-height: 42px;
+}
+button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-weight: 600; cursor: pointer }
+select { cursor: pointer; padding: 8px }
+button:hover:not(:disabled), select:hover { border-color: var(--accent); background: var(--pale) }
+button.primary { color: white; background: var(--accent); border-color: var(--accent); padding: 12px 20px }
+button.primary:hover:not(:disabled) { background: #0c4834 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 3px solid #529c85; outline-offset: 3px }
+.lead p { margin-top: 7px }
+.card { border: 1px solid var(--line); background: white; border-radius: 16px; box-shadow: 0 2px 3px #1c3d2f04 }
+#connection { margin: 27px 0 32px }
+.endpoints { display: grid; grid-template-columns: 1fr minmax(80px, 24%) 1fr; gap: 16px; padding: 28px }
+.endpoint { display: flex; align-items: center; gap: 14px; min-width: 0 }
+.endpoint:last-child { justify-content: flex-end; text-align: right }
+.endpoint svg { width: 48px; height: 48px; padding: 11px; border-radius: 14px; color: var(--accent); background: var(--pale); flex-shrink: 0 }
+.endpoint strong { font-size: 17px; display: block; letter-spacing: -.02em }
+.endpoint div, dd, #message, .name, .detail, li { overflow-wrap: anywhere; min-width: 0 }
+#wave { display: flex; align-items: center; justify-content: center; gap: 3px; color: #93b9a8 }
+#wave i { background: currentColor; border-radius: 2px; width: 3px }
+.busy #wave i { animation: pulse .7s infinite alternate ease-in-out }
+@keyframes pulse { to { transform: scaleY(.25); color: var(--accent) } }
+dl { border-top: 1px solid var(--line); padding: 18px 28px; display: grid; grid-template-columns: repeat(3,1fr); gap: 15px }
+dl div + div { padding-left: 24px; border-left: 1px solid var(--line) }
+#message { margin-bottom: 18px; padding: 14px 18px; background: var(--pale); color: #104831; border-radius: 10px }
+#message.error, .attention { background: #fff0d9; color: var(--amber) }
+#review { margin: 15px 0 0 }
+.empty { padding: 35px 18px; text-align: center }
+.empty svg { width: 36px; height: 36px; color: var(--accent); margin: 0 auto 10px }
+.empty p { font-size: 14px; margin-top: 4px }
+#tools, #pager { padding: 14px 19px; font-size: 14px }
+#search { max-width: 100%; width: 220px }
+#remaining[aria-pressed=true] { background: var(--pale); color: var(--accent) }
+.track { display: grid; grid-template-columns: minmax(0,1fr) minmax(160px, 30%); align-items: center; gap: 16px; padding: 15px 20px; border-top: 1px solid var(--line) }
+.track.simple { grid-template-columns: minmax(0,1fr) }
+.name { font-weight: 600; white-space: pre-wrap }
+.detail { font-size: 13px; margin-top: 4px }
+.kind { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; margin-right: 7px }
+.kind:not(.attention) { background: #edf2ef; color: #47594f }
+select { width: 100%; min-width: 0 }
+select.required { border-color: #cb863a }
+#pager { border-top: 1px solid var(--line) }
+#actions { position: sticky; bottom: 0; padding: 16px 0; background: #f6f8f6f7 }
+#history { margin-top: 30px }
+summary { font-weight: 600; cursor: pointer }
+ul { list-style: none; padding: 0 }
+li { padding: 12px 0; border-bottom: 1px solid var(--line) }
+#history ul { margin-top: 10px }
+dialog { color: var(--ink); padding: 24px; width: min(470px, 92vw); max-height: 88vh }
+dialog::backdrop { background: #0d211c66 }
+dialog p { margin: 12px 0 }
+dialog ul { max-height: 40vh; overflow: auto; margin-bottom: 22px }
+dialog li { display: flex; justify-content: space-between; gap: 18px }
+dialog li strong { text-align: right }
+@media (max-width: 700px) {
+  .endpoints { padding: 18px; grid-template-columns: 1fr; gap: 18px }
+  #wave { display: none }
+  .endpoint:last-child { flex-direction: row-reverse; text-align: left }
+  .endpoint svg { width: 42px; height: 42px; padding: 9px }
+  dl { grid-template-columns: 1fr; padding: 15px 18px; gap: 9px }
+  dl div, dl div + div { display: flex; justify-content: space-between; padding: 0; border: 0; gap: 10px }
+  dd { margin: 0; font-size: 14px; text-align: right }
+  .track { grid-template-columns: 1fr; gap: 9px }
+  #search, #scan, #resume { width: 100% }
+  #actions button { flex: 1; padding-inline: 5px }
+  #connection { margin: 18px 0 24px }
+  #tools, #pager, .track { padding: 12px 14px }
+  #actions { position: static }
+  #actions .row { width: 100%; flex-wrap: nowrap }
+}
+@media (prefers-reduced-motion: reduce) { .busy #wave i { animation: none } }
+</style>
+<header>
+  <div class="wrap row between">
+    <div class="row brand"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4" stroke-width="2.5"/></svg>Libsync</div>
+    <small>Manual sync</small>
+  </div>
+</header>
+<main class="wrap">
+  <div class="lead row between">
+    <div><h1>Library sync</h1><p>Compare your music files and review changes before syncing.</p></div>
+    <button class="primary" id="resume" hidden>Resume sync</button>
+    <button class="primary" id="scan" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9a9 9 0 0 1 15-4l3 3m0-6v6h-6M21 15a9 9 0 0 1-15 4l-3-3m0 6v-6h6"/></svg><span>Check for changes</span></button>
+  </div>
+  <section class="card" id="connection" aria-label="Library status">
+    <div class="endpoints">
+      <div class="endpoint">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20"/></svg>
+        <div><strong id="device">This laptop</strong><small id="folder"></small></div>
+      </div>
+      <div id="wave" aria-hidden="true"></div>
+      <div class="endpoint">
+        <div><strong id="server">Server</strong><small>Shared library</small></div>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.5M6 17.5h.5"/></svg>
+      </div>
+    </div>
+    <dl>
+      <div><dt id="trackLabel">Tracks at last sync</dt><dd id="tracks">—</dd></div>
+      <div><dt>Last sync</dt><dd id="last_sync">—</dd></div>
+      <div><dt>Last backup</dt><dd id="last_backup">—</dd></div>
+    </dl>
+  </section>
+  <div id="message" role="status" hidden></div>
+  <div class="row between"><h2>Changes</h2><small id="revision"></small></div>
+  <section class="card" id="review" aria-label="Review changes">
+    <div class="empty" id="empty">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg>
+      <h3 id="emptyTitle">Ready to compare</h3>
+      <p id="emptyBody">Check for changes when you want to sync.</p>
+    </div>
+    <div class="row between" id="tools" hidden>
+      <div class="row"><strong id="total"></strong><button id="remaining" aria-pressed="false">Needs a choice</button></div>
+      <input id="search" type="search" placeholder="Find a track" aria-label="Filter changes by track">
+    </div>
+    <div id="rows"></div>
+    <div class="row between" id="pager" hidden>
+      <span id="range"></span>
+      <div class="row"><button id="prev">Previous</button><button id="next">Next</button></div>
+    </div>
+  </section>
+  <div class="row between" id="actions" hidden>
+    <span id="hint" aria-live="polite"></span>
+    <div class="row"><button id="cancel">Discard preview</button><button id="confirm" class="primary">Review &amp; sync</button></div>
+  </div>
+  <details id="history"><summary>Sync history</summary><ul id="sessions"></ul></details>
+</main>
+<dialog class="card" id="approval" aria-labelledby="title">
+  <h2 id="title">Confirm sync</h2>
+  <p id="summary"></p><ul id="counts"></ul>
+  <div class="row between"><button id="back" autofocus>Back to review</button><button id="apply" class="primary">Apply changes</button></div>
+</dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const count = n => Number(n).toLocaleString();
+const plural = (n, noun) => count(n) + ' ' + noun + (n === 1 ? '' : 's');
+const pageSize = 40;
+let plan = null;
+let decisions = new Map();
+let page = 0;
+let requiredOnly = false;
+let working = false;
+let pending = false;
+
+for (const [i, h] of [4,6,9,6,13,22,13,5,10,20,33,23,11,6,18,30,43,35,23,16,25,13,7,14,25,18,8,16,10,6,8,4].entries()) {
+  const bar = document.createElement('i');
+  bar.style.height = h + 'px';
+  bar.style.animationDelay = -i * .08 + 's';
+  $('wave').append(bar);
+}
+
+function node(tag, text, style) {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  if (style) n.className = style;
+  return n;
+}
+
+function timestamp(value) {
+  if (!value) return 'Never';
+  const date = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
+  return isNaN(date) ? String(value) : date.toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
+}
+
+function message(text = '', error = false) {
+  $('message').hidden = !text;
+  $('message').classList.toggle('error', error);
+  $('message').textContent = text;
+}
+
+function empty(title, body) {
+  $('emptyTitle').textContent = title;
+  $('emptyBody').textContent = body;
+  $('empty').hidden = false;
+}
+
+async function api(url, payload) {
+  const options = {cache: 'no-store'};
+  if (payload !== undefined) {
+    options.method = 'POST';
+    options.headers = {'Content-Type': 'application/json', 'X-Libsync': '1'};
+    options.body = JSON.stringify(payload);
+  }
+  const response = await fetch('/api/' + url, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Unable to reach the library.');
+  return result;
+}
+
+function statusView(data) {
+  for (const id of ['device','folder','server']) $(id).textContent = data[id] || '—';
+  pending = Boolean(data.pending);
+  $('resume').hidden = !pending;
+  $('scan').hidden = pending;
+  $('trackLabel').textContent = 'Tracks at last sync';
+  $('last_sync').textContent = timestamp(data.last_sync);
+  $('last_backup').textContent = timestamp(data.last_backup);
+  $('tracks').textContent = data.tracks == null ? '—' : count(data.tracks);
+  $('sessions').replaceChildren();
+  for (const h of data.history || []) {
+    const line = node('li', '', 'row between');
+    line.append(node('span', h.summary), node('small', timestamp(h.at) + ' · Revision ' + h.revision));
+    $('sessions').append(line);
+  }
+  if (!$('sessions').childElementCount) $('sessions').append(node('li', 'No syncs recorded yet.', 'muted'));
+}
+
+function controls() {
+  const missing = plan ? plan.items.length - decisions.size : 0;
+  $('remaining').textContent = 'Needs a choice (' + count(missing) + ')';
+  $('remaining').disabled = !missing && !requiredOnly;
+  $('remaining').setAttribute('aria-pressed', String(requiredOnly));
+  $('hint').textContent = missing ? plural(missing, 'decision') + ' remaining' :
+    plan?.items.length ? plural(plan.items.length, 'change') + ' ready to review' : 'No changes to apply';
+  $('confirm').disabled = working || !plan?.token || missing > 0;
+  $('resume').disabled = working;
+  $('scan').disabled = working || Boolean(plan && !$('actions').hidden);
+  $('scan').querySelector('span').textContent = working ? 'Working…' : 'Check for changes';
+  document.body.classList.toggle('busy', working);
+}
+
+function trackRow(item) {
+  const row = node('div', '', 'track');
+  const copy = node('div', '');
+  const detail = node('p', '', 'detail');
+  const label = item.kind === 'delete' ? 'missing' : item.kind.replaceAll('_', ' ');
+  detail.append(node('span', label[0].toUpperCase() + label.slice(1),
+    !item.default ? 'kind attention' : 'kind'), item.detail || '');
+  copy.append(node('div', item.name, 'name'), detail);
+  row.append(copy);
+  if (item.choices.length === 1 && item.default) {
+    if (item.choices[0].label.toLowerCase() === label) row.classList.add('simple');
+    else row.append(node('span', item.choices[0].label));
+    return row;
+  }
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', 'Action for ' + item.name + '. ' + item.detail);
+  if (!item.default) select.add(new Option('Choose an action', ''));
+  for (const choice of item.choices) select.add(new Option(choice.label, choice.value));
+  select.value = decisions.get(item.id) || '';
+  select.classList.toggle('required', !select.value);
+  select.addEventListener('change', () => {
+    if (select.value) decisions.set(item.id, select.value);
+    else decisions.delete(item.id);
+    select.classList.toggle('required', !select.value);
+    controls();
+    if (requiredOnly && select.value) {
+      if (decisions.size === plan.items.length) requiredOnly = false;
+      renderRows();
+      ($('rows').querySelector('select.required') || $('confirm')).focus();
+    }
+  });
+  row.append(select);
+  return row;
+}
+
+function renderRows() {
+  controls();
+  const query = $('search').value.trim().toLowerCase();
+  const filtered = plan.items.filter(item => (!requiredOnly || !decisions.has(item.id))
+    && item.name.toLowerCase().includes(query));
+  page = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+  const start = page * pageSize;
+  const shown = filtered.slice(start, start + pageSize);
+  $('rows').replaceChildren(...shown.map(trackRow));
+  if (!shown.length) $('rows').append(node('div', 'No matching changes.', 'empty muted'));
+  $('range').textContent = count(start + 1) + '–' + count(start + shown.length) + ' of ' + count(filtered.length);
+  $('pager').hidden = filtered.length <= pageSize;
+  $('prev').disabled = page === 0;
+  $('next').disabled = start + shown.length >= filtered.length;
+}
+
+function reset() {
+  plan = null;
+  page = 0;
+  decisions.clear();
+  requiredOnly = false;
+  $('search').value = '';
+  $('revision').textContent = '';
+  $('tools').hidden = $('actions').hidden = $('pager').hidden = true;
+  $('rows').replaceChildren();
+  controls();
+}
+
+function showPlan(data) {
+  plan = data;
+  $('trackLabel').textContent = 'Tracks at last scan';
+  if (plan.tracks != null) $('tracks').textContent = count(plan.tracks);
+  $('revision').textContent = 'Server revision ' + plan.revision;
+  $('actions').hidden = !plan.token;
+  if (!data.items.length) {
+    empty('No file differences', $('actions').hidden ? 'The two libraries match.' :
+      'Sync to save this comparison and refresh your recovery copy.');
+    return;
+  }
+  for (const item of plan.items) {
+    if (item.default && item.choices.some(c => c.value === item.default)) decisions.set(item.id, item.default);
+  }
+  $('tools').hidden = false;
+  $('empty').hidden = true;
+  $('total').textContent = plural(plan.items.length, 'change');
+  renderRows();
+}
+
+async function request(action) {
+  if (working) return;
+  working = true;
+  const payload = action === 'apply' ? {token: plan.token, decisions: Object.fromEntries(decisions)} :
+    action === 'status' ? undefined : {};
+  reset();
+  message();
+  const applying = action === 'apply' || action === 'resume';
+  empty(applying ? 'Syncing library…' : action === 'preview' ? 'Comparing libraries…' : 'Reading local status…',
+    applying ? 'Keep this window open until verification finishes.' : '');
+  try {
+    const result = await api(action, payload);
+    if (action === 'preview') showPlan(result);
+    else {
+      statusView(result);
+      if (pending) empty('Interrupted sync', 'Resume the previously approved changes before scanning again.');
+      else if (applying) empty('Sync complete', 'Check for changes again after your next edit.');
+      else empty('Ready to compare', 'Check for changes when you want to sync.');
+    }
+  } catch (err) {
+    reset();
+    if (action !== 'status') {
+      try { statusView(await api('status')); } catch { /* Keep the original error visible. */ }
+    }
+    message(err.message, true);
+    if (pending) {
+      empty('Interrupted sync', 'Resume the previously approved changes before scanning again.');
+      return;
+    }
+    empty(applying ? 'Sync could not be confirmed' : 'Comparison unavailable',
+      applying ? 'Check for changes again before retrying.' : 'Check your connection and try again.');
+  } finally {
+    working = false;
+    controls();
+  }
+}
+
+$('resume').onclick = () => request('resume');
+$('scan').onclick = () => request('preview');
+$('cancel').onclick = () => {
+  reset();
+  empty('Preview discarded', 'No changes were applied.');
+  $('scan').focus();
+};
+$('remaining').onclick = () => {
+  requiredOnly = !requiredOnly;
+  page = 0;
+  $('search').value = '';
+  renderRows();
+};
+$('search').oninput = () => { page = 0; renderRows(); };
+for (const [id, step] of [['prev', -1], ['next', 1]]) {
+  $(id).onclick = () => { page += step; renderRows(); $('tools').scrollIntoView(); };
+}
+$('confirm').onclick = () => {
+  if (!plan || decisions.size !== plan.items.length) return;
+  const counts = new Map();
+  for (const item of plan.items) {
+    const label = item.choices.find(c => c.value === decisions.get(item.id)).label;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  $('summary').textContent = counts.size ?
+    'Apply ' + plural(plan.items.length, 'change') + ($('search').value || requiredOnly ? ', including filtered changes?' : '?') :
+    'Save the current library as your sync baseline and refresh your recovery copy?';
+  $('counts').replaceChildren();
+  for (const [label,n] of counts) {
+    const row = node('li', '');
+    row.append(node('span', label), node('strong', count(n)));
+    $('counts').append(row);
+  }
+  $('apply').textContent = counts.size ? 'Apply changes' : 'Save baseline';
+  $('approval').showModal();
+};
+$('back').onclick = () => $('approval').close();
+$('apply').onclick = () => {
+  if (!$('approval').open || !plan) return;
+  $('approval').close();
+  window.scrollTo(0,0);
+  request('apply');
+};
+request('status');
+</script>
+</html>

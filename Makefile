@@ -17,3 +17,12 @@ sync-overwrite: ## Overwrite Spotify playlists with Rekordbox data (uses cached 
 
 analyze: ## Analyze Rekordbox library (key distribution, unplaylisted tracks)
 	uv run libsync analyze
+
+.PHONY: check lab
+check: ## Check code and run offline tests in an installed checkout
+	.venv/bin/ruff check src tests
+	.venv/bin/ruff format --check src tests
+	.venv/bin/pytest -q
+
+lab: ## Two disposable libraries on loopback, no Spotify or preexisting database
+	PYTHONPATH=src uv run --no-project --isolated --python 3.13 --with requests python -m libsync.lab
