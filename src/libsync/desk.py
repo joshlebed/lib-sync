@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import requests
 
 from libsync.client import Client, initialize
+from libsync.media import Media, chunks
 
 ERRORS = (OSError, ValueError, requests.RequestException)
 
@@ -26,11 +28,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'",
         )
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
+
+    def audio(self, code, mime, size, interval, stream):
+        self.streaming = True
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(size))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if interval:
+            self.send_header("Content-Range", interval)
+        self.end_headers()
+        for chunk in chunks(stream, size):
+            self.wfile.write(chunk)
 
     def dispatch(self):
         host = f"127.0.0.1:{self.server.server_port}"
@@ -43,6 +60,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET":
             if self.path == "/":
                 return self.respond(200, Path(__file__).with_name("desk.html").read_bytes(), True)
+            if match := re.fullmatch(r"/cover/([a-f0-9]{32})", self.path):
+                data = self.server.media.cover(match[1])
+                if not data:
+                    return self.respond(404, {"error": "Cover unavailable"})
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "private, max-age=300")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.end_headers()
+                return self.wfile.write(data)
+            if match := re.fullmatch(r"/audio/([a-f0-9]{32})", self.path):
+                return self.server.media.play(self, match[1])
             if self.path == "/api/status":
                 return self.respond(200, client.status())
         elif self.command == "POST":
@@ -57,8 +87,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("Expected a JSON object")
+            if self.path == "/api/library":
+                return self.respond(200, self.server.media.browse())
             if self.path == "/api/preview":
-                return self.respond(200, client.preview())
+                return self.respond(200, client.preview(media=self.server.media))
             if self.path == "/api/resume":
                 return self.respond(200, client.resume())
             if (
@@ -73,7 +105,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.dispatch()
         except ERRORS as exc:
-            self.respond(409, {"error": str(exc)})
+            if getattr(self, "streaming", False):
+                self.close_connection = True
+            else:
+                self.respond(409, {"error": str(exc)})
 
     do_POST = do_GET
 
@@ -84,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(client, port=0):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.client = client
+    server.media = Media(client)
     return server
 
 

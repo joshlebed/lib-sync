@@ -81,7 +81,7 @@ class Client:
                 [(json.dumps(v), k) for k, v in updates.items()],
             )
 
-    def request(self, method, path, **kwargs):
+    def request(self, method, path, *, allow_range_error=False, **kwargs):
         if not self.token:
             raise ValueError("Set LIBSYNC_HUB_TOKEN before connecting")
         url = f"http://127.0.0.1:{self.read()['port']}{path}"
@@ -90,11 +90,13 @@ class Client:
             response = s.request(
                 method,
                 url,
-                headers={"Authorization": "Bearer " + self.token},
+                headers={**kwargs.pop("headers", {}), "Authorization": "Bearer " + self.token},
                 timeout=(4, 120),
                 allow_redirects=False,
                 **kwargs,
             )
+            if allow_range_error and response.status_code == 416:
+                return response
             if response.status_code == 409:
                 raise ValueError("Server changed. Scan again.")
             if not 200 <= response.status_code < 300:
@@ -152,7 +154,7 @@ class Client:
         if ancestor != prior:
             raise ValueError("Divergent server history. Compare recovery copies before syncing.")
 
-    def preview(self):
+    def preview(self, *, media=None):
         with self.locked():
             data = self.read()
             if data["pending"]:
@@ -164,6 +166,13 @@ class Client:
             items = plan(
                 prior["tracks"] if prior else {}, local, current["tracks"], local_tags=data["tags"]
             )
+            if media is not None:
+                remote = {
+                    t["name"]: t["sha256"]
+                    for t in current["tracks"].values()
+                    if t["name"] not in local
+                }
+                media.describe(items, remote)
             token = secrets.token_urlsafe(24)
             self._preview = (token, local, current, items, data)
             return dict(token=token, items=items, tracks=len(local), revision=current["revision"])

@@ -298,3 +298,38 @@ def test_interrupted_download_keeps_workspace_and_backup(lab, monkeypatch):
     monkeypatch.setattr(b, "request", original)
     sync(b)
     assert (b.music / "New.wav").read_bytes() == (a.music / "New.wav").read_bytes()
+
+
+def test_listen_without_sync(lab, tmp_path):
+    hub, a, b = lab
+    song(a.music / "Remote.wav", 4)
+    sync(a)
+    local = b.music / "Local.wav"
+    song(local, 2)
+    before = hub.state()
+    with running(serve(b)) as port, requests.Session() as s:
+        s.trust_env = False
+        url = f"http://127.0.0.1:{port}"
+        s.headers["X-Libsync"] = "1"
+        listing = s.post(url + "/api/library", json={}).json()
+        assert [track["name"] for track in listing] == ["Local.wav"]
+        assert not listing[0].get("cover")
+        review = s.post(url + "/api/preview", json={}).json()
+        for item in review["items"]:
+            endpoint = url + "/audio/" + item["audio"]
+            source = local if item["source"] == "Laptop" else a.music / "Remote.wav"
+            data = source.read_bytes()
+            part = s.get(endpoint, headers={"Range": "bytes=0-1"})
+            assert part.status_code == 206
+            assert part.headers["Content-Range"] == f"bytes 0-1/{len(data)}"
+            assert part.content == b"RI"
+            assert s.get(endpoint, headers={"Range": "bytes=-10"}).content == data[-10:]
+            assert s.get(endpoint, headers={"Range": "bytes=999999-"}).status_code == 416
+            assert s.get(endpoint, headers={"Origin": "https://example.org"}).status_code == 403
+            assert s.get(endpoint).content == data
+        assert hub.state() == before
+        assert not (b.music / "Remote.wav").exists()
+        assert not list((b.root / "blobs").iterdir())
+        local.rename(tmp_path / "copy.wav")
+        local.symlink_to(tmp_path / "copy.wav")
+        assert s.get(url + "/audio/" + listing[0]["audio"]).status_code == 409

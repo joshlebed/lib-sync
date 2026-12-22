@@ -18,6 +18,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from libsync.library import AUDIO
+from libsync.media import byte_range, chunks, metadata
 
 DIGEST = re.compile("[0-9a-f]{64}")
 MAX_COMMIT = 64 * 1024 * 1024
@@ -378,21 +379,21 @@ class _Handler(BaseHTTPRequestHandler):
         with file.open("rb") as stream:
             size = os.fstat(stream.fileno()).st_size
             headers = {"Accept-Ranges": "bytes"}
-            status = 200
-            if "Range" in self.headers:
-                match = re.fullmatch(r"bytes=([0-9]+)-", self.headers["Range"])
-                if not match or int(match[1]) >= size:
-                    self._headers(
-                        416, 0, "application/octet-stream", {"Content-Range": f"bytes */{size}"}
-                    )
-                    return
-                start = int(match[1])
+            header = self.headers.get("Range")
+            interval = byte_range(header, size)
+            if not interval:
+                self._headers(
+                    416, 0, "application/octet-stream", {"Content-Range": f"bytes */{size}"}
+                )
+                return
+            start, end = interval
+            if header:
                 stream.seek(start)
-                headers["Content-Range"] = f"bytes {start}-{size - 1}/{size}"
-                status = 206
-            self._headers(status, size - stream.tell(), "application/octet-stream", headers)
+                headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
+            self._headers(206 if header else 200, end - start, "application/octet-stream", headers)
             if self.command != "HEAD":
-                shutil.copyfileobj(stream, self.wfile, CHUNK)
+                for chunk in chunks(stream, end - start):
+                    self.wfile.write(chunk)
 
     def _length(self):
         if (
@@ -427,6 +428,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(hub.commit(json.loads(raw, object_pairs_hook=_unique)))
         elif self.command not in ("GET", "HEAD"):
             raise Problem(404, "Unknown endpoint")
+        elif match := re.fullmatch(r"/media/([0-9a-f]{64})", path):
+            with hub.blob(match[1]).open("rb") as stream:
+                self._json(metadata(stream))
         elif blob:
             self._send_blob(hub.blob(blob[1]))
         elif match := re.fullmatch(r"/state(?:/([0-9]{1,18}))?", path):

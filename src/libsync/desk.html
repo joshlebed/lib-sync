@@ -71,13 +71,32 @@ aside { padding:16px; overflow:auto; overflow-wrap:anywhere }
 .tools input { width:100%; padding-left:32px }
 .tools button { padding-inline:8px }
 #rows { overflow-y:auto; flex:1; min-height:0; scroll-padding:3px; overscroll-behavior:contain }
-.track { padding:10px 15px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:83px minmax(0,1fr) 186px; align-items:center; gap:9px; min-height:50px; cursor:pointer }
+.track { padding:4px 10px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:24px 32px minmax(0,1fr) 84px 182px; align-items:center; gap:8px; min-height:41px; cursor:pointer }
 .track:hover { background:var(--soft) }
 .track.current { background:var(--focus); box-shadow:inset 3px 0 var(--accent) }
 .track:focus-visible { outline:1px solid #8177c0; outline-offset:-1px }
 .kind { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:550 }
-.name { font-weight:600; font-size:14px; overflow-wrap:anywhere }
-.detail { color:var(--muted); font-size:12px; overflow-wrap:anywhere; margin-top:3px }
+.identity { min-width:0; line-height:16px }
+.name,.artist,.album,.filename { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.name { font-weight:600; font-size:13px }
+.artist,.filename,.album { font-size:12px; color:var(--muted) }
+.art { width:32px; height:32px; object-fit:cover; border-radius:4px; background:var(--raised); display:grid; place-items:center; color:var(--accent) }
+.listen { width:24px; padding:0; min-height:30px; border:none; background:none; font-size:12px; color:var(--accent) }
+#picked .art { width:min(100%,164px); height:auto; aspect-ratio:1; margin:12px 0; border-radius:7px }
+#picked .filename { display:block; margin-top:5px; white-space:normal; overflow-wrap:anywhere }
+#collection { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--paper) }
+#songs { overflow:auto; flex:1 }
+.headings { display:grid; padding:6px 10px; gap:8px; border-bottom:1px solid var(--line) }
+.headings span:first-child { grid-column:3 }
+.headings .filename { font-size:inherit }
+#songs p { padding:20px }
+.song,.headings { grid-template-columns:24px 32px minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr) }
+#transport { background:var(--soft); border-top:1px solid var(--edge); padding:5px 14px; gap:14px }
+#now { min-width:0; flex:1 }
+#player { width:55%; max-width:640px; height:36px }
+#stop { background:none; border:none; font-size:17px }
+#lookup { width:min(340px,50vw); padding-left:12px }
+#songCount { margin-right:auto }
 .choices { gap:4px }
 .choices button { flex:1; padding:4px; line-height:1.2; min-height:29px; font-size:12px }
 .local { --tint:#203452; --tone:var(--blue) }
@@ -123,9 +142,11 @@ dialog ul,dialog p { margin:12px 0 }
 dialog .line { font-size:13px }
 .dialog-end { display:flex; justify-content:flex-end; gap:8px; margin-top:18px }
 @media(max-width:1130px) {
-  .track { grid-template-columns:85px minmax(0,1fr); gap:4px }
-  .choices { grid-column:2; max-width:220px }
-  .track > .ready { display:none }
+  .track:not(.song) { grid-template-columns:22px 32px minmax(0,1fr) 78px 123px; gap:5px; padding-inline:6px }
+  .choices button { font-size:11px; padding:2px }
+  .choices { gap:3px }
+  .choices .prefix { display:none }
+  .choices button { text-transform:capitalize }
   .tools .spacer { display:none }
   #undo { margin-left:auto }
   header { gap:10px }
@@ -138,30 +159,40 @@ dialog .line { font-size:13px }
   main { grid-template-rows:auto minmax(0,1fr) }
   #device { display:none }
 }
+@media(max-width:890px) {
+  .track:not(.song) { grid-template-columns:25px 32px minmax(0,1fr) 85px; gap:4px 7px }
+  .choices { grid-column:3/-1; max-width:230px }
+  .track > .ready { display:none }
+}
 @media(max-width:650px) {
   body { overflow:auto; height:auto; min-height:100dvh }
   main { display:flex; flex-direction:column; min-width:0 }
   main, #rows,#detail { overflow:visible }
   #center { min-height:38vh }
   #detail { border:0; border-top:1px solid var(--line) }
-  #device { display:block; max-width:29vw }
+  #device { display:none }
   #progress { display:none }
   header { padding:8px 10px; gap:5px; flex-wrap:wrap }
   .tabs button { padding:4px 7px }
-  .track { grid-template-columns:1fr; padding:10px 12px }
-  .choices { grid-column:1; max-width:none; margin-top:3px }
+  .song,.headings { grid-template-columns:24px 32px minmax(0,1fr) minmax(0,.7fr) }
+  .song .filename,.headings .filename,#now small { display:none }
+  #transport { position:sticky; bottom:0; z-index:2; flex-wrap:wrap; gap:4px; padding:5px 10px }
+  #player { width:100%; order:3 }
+  body:has(#transport:not([hidden])) .bar { bottom:88px }
+  #songs { overflow:visible }
+  .track { scroll-margin-bottom:160px }
   button,.choices button { min-height:38px }
   .tools { flex-wrap:wrap }
   #total { display:none }
   .bar { position:sticky; bottom:0; z-index:1; padding:8px; gap:4px }
   .bar button { padding:6px 8px }
-  .track { scroll-margin-block:60px }
+  .track { scroll-margin-top:60px }
   footer { gap:6px 12px }
 }
 </style>
 <header>
   <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path stroke="currentColor" d="M3 10v4m4-8v12"/><path d="M12 3v18"/><path stroke="currentColor" d="M17 7v10m4-7v4"/></svg><h1>Libsync</h1></div>
-  <nav class="tabs" aria-label="View"><button id="review" aria-pressed="true">Review</button><button id="past" aria-pressed="false">History</button></nav>
+  <nav class="tabs" aria-label="View"><button id="review" aria-pressed="true">Review</button><button id="library" aria-pressed="false">Library</button><button id="past" aria-pressed="false">History</button></nav>
   <div id="progress"><span id="counter">Manual sync</span><div id="meter"><div id="fill"></div></div></div>
   <div class="spacer"></div><span id="device"></span>
   <button id="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
@@ -198,14 +229,31 @@ dialog .line { font-size:13px }
     </section>
   </aside>
 </main>
+<section id="collection" aria-label="Local music" hidden>
+  <div class="tools">
+    <input type="search" id="lookup" placeholder="Title, artist or album  /" aria-label="Search library">
+    <small id="songCount"></small>
+    <button id="reload">Refresh</button>
+  </div>
+  <div class="headings over" aria-hidden="true"><span>Track</span><span>Album</span><span class="filename">File</span></div>
+  <div id="songs"></div>
+</section>
 <section id="history" hidden><h2>Sync history</h2><ul id="sessions"></ul></section>
+<div id="transport" class="flex" hidden>
+  <div id="now" class="flex" role="status"></div>
+  <audio id="player" controls preload="none" aria-label="Track playback"></audio>
+  <button id="stop" aria-label="Stop playback">×</button>
+</div>
 <footer>
+  <span><kbd>Space</kbd> Play / pause</span>
   <span id="scanKey"><kbd>C</kbd> Check</span><span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>L</kbd> Laptop</span><span><kbd>S</kbd> Server</span>
   <span><kbd>U</kbd> Undo</span><span><kbd>/</kbd> Find</span><span><kbd>⌘</kbd> <kbd>↵</kbd> Review</span><span><kbd>?</kbd> Shortcuts</span>
 </footer>
 <dialog id="shortcuts" aria-labelledby="shortcutTitle">
   <strong id="shortcutTitle">Keyboard shortcuts</strong>
   <ul>
+    <li class="line">Play / pause selected track <kbd>Space</kbd></li>
+    <li class="line">Library / review <kbd>B</kbd></li>
     <li class="line">Check for changes <kbd>C</kbd></li>
     <li class="line">Move through tracks <span>↑ ↓ or J K</span></li>
     <li class="line">First / last track <span>Home / End</span></li>
@@ -362,11 +410,125 @@ function buttonFor(item,choice,detail) {
   const b = node('button','',choice.value);
   b.value = choice.value;
   if (detail) b.append(node('kbd',choice.value === 'local' ? 'L' : 'S'));
-  b.append(document.createTextNode(choice.label));
+  if (!detail && choice.label.startsWith('Use ')) {
+    b.setAttribute('aria-label', choice.label);
+    b.append(node('span','Use ','prefix'),document.createTextNode(choice.label.slice(4)));
+  } else b.append(document.createTextNode(choice.label));
   b.setAttribute('aria-pressed', String(decisions.get(item.id) === choice.value));
   b.onclick = () => choose(item, choice.value, false);
   return b;
 }
+
+const player = $('player');
+let playing = null;
+function title(it) { return it.title || it.name.replace(/\.[^.]+$/, ''); }
+function searchable(it,query) {
+  return [it.name,it.title,it.artist,it.album].some(s=>s?.toLowerCase().includes(query));
+}
+function art(it) {
+  if (!it.cover) return node('span','♫','art');
+  const img = node('img','','art');
+  img.alt = '';
+  img.loading = 'lazy';
+  img.onerror = ()=>img.replaceWith(node('span','♫','art'));
+  img.src = it.cover===true ? '/cover/'+it.audio : it.cover;
+  return img;
+}
+function identity(it) {
+  const copy = node('div','','identity');
+  copy.title = [it.title,it.artist,it.name].filter(Boolean).join(' · ');
+  copy.append(node('div',title(it),'name'),node('div',it.artist || 'Unknown artist','artist'));
+  return copy;
+}
+function updatePlay(button) {
+  const active = playing?.audio === button.dataset.audio && !player.paused;
+  button.textContent = active ? 'Ⅱ' : '▶';
+  button.setAttribute('aria-label',(active?'Pause ':'Play ')+button.title);
+}
+function playButton(it) {
+  const b = node('button','','listen');
+  b.title = title(it)+' · '+it.source;
+  b.dataset.audio = it.audio;
+  b.disabled = !it.audio;
+  b.onclick = () => togglePlay(it);
+  updatePlay(b);
+  return b;
+}
+function stopAudio() {
+  playing = null;
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  $('transport').hidden = true;
+}
+function togglePlay(it) {
+  if (!it?.audio) return;
+  if (playing?.audio === it.audio && !player.paused) return player.pause();
+  if (playing?.audio !== it.audio) {
+    playing = it;
+    $('transport').hidden = false;
+    $('now').replaceChildren(art(it),identity(it),node('small',it.source));
+    player.src = '/audio/'+it.audio;
+  }
+  player.play().catch(error=>{
+    if (error.name !== 'AbortError' && playing === it)
+      $('now').replaceChildren(node('small','Playback unavailable. Check the format or refresh the list.'));
+  });
+}
+for (const event of ['play','pause','ended','emptied'])
+  player.addEventListener(event,()=>document.querySelectorAll('.listen').forEach(updatePlay));
+$('stop').onclick = stopAudio;
+
+let songs = [], filtered = [], selected = null;
+function selectSong(song,focus=true) {
+  $('songs').querySelector('.current')?.classList.remove('current');
+  selected = song;
+  const row = song && $('song-'+song.audio);
+  if (!row) return;
+  row.classList.add('current');
+  if (focus) {
+    row.focus({preventScroll:true});
+    row.scrollIntoView({block:'nearest'});
+  }
+}
+function listSongs() {
+  const query = $('lookup').value.trim().toLowerCase();
+  filtered = songs.filter(it=>searchable(it,query));
+  $('songCount').textContent = plural(filtered.length,'track');
+  $('songs').replaceChildren(...filtered.map(it=>{
+    const row = node('div','','track song');
+    row.id = 'song-'+it.audio;
+    row.tabIndex = -1;
+    const album = node('span',it.album || '—','album');
+    const file = node('span',it.name,'filename');
+    file.title = it.name;
+    row.append(playButton(it),art(it),identity(it),album,file);
+    row.onclick = e=>selectSong(it,!e.target.closest('button'));
+    row.onfocusin = ()=>{if (selected!==it) selectSong(it,false);};
+    return row;
+  }));
+  if (!filtered.length) $('songs').append(node('p',songs.length?'No matching tracks':'No local tracks yet.','muted'));
+  selectSong(filtered[0],false);
+}
+async function openLibrary() {
+  if (working) return;
+  historyView(false);
+  $('work').hidden = true;
+  $('collection').hidden = false;
+  $('library').setAttribute('aria-pressed','true');
+  $('review').setAttribute('aria-pressed','false');
+  $('library').focus();
+  if (songs.length) return selectSong(selected);
+  $('songs').textContent = 'Reading local tracks…';
+  try {
+    songs = await api('library',{});
+    listSongs();
+    if (document.activeElement===$('library')) selectSong(selected);
+  } catch (error) { $('songs').textContent = error.message; }
+}
+$('library').onclick = openLibrary;
+$('lookup').oninput = listSongs;
+$('reload').onclick = () => { songs = []; openLibrary(); };
 
 function inspector() {
   const it = visible.find(i => i.id === cursor);
@@ -374,7 +536,8 @@ function inspector() {
   panel.replaceChildren();
   panel.hidden = !it;
   if (!it) return;
-  panel.append(node('h2','Selected track'),node('strong',it.name),node('p',it.detail,'muted'));
+  panel.append(node('h2','Selected track'),art(it),node('strong',title(it)),
+    node('div',it.artist || 'Unknown artist'),node('small',it.name,'filename'),node('p',it.detail,'muted'));
   if (it.default) panel.append(node('p', it.choices[0].label+' on sync'));
   else for (const c of it.choices) panel.append(buttonFor(it,c,true));
 }
@@ -414,10 +577,8 @@ function trackRow(item) {
   const label = item.kind === 'delete' ? 'missing' : item.kind;
   const kind = node('span','','kind '+item.kind);
   kind.append(icon(item.kind),document.createTextNode(label[0].toUpperCase()+label.slice(1)));
-  const copy = node('div','');
-  copy.append(node('div',item.name,'name'));
-  if (!item.default || item.kind==='tags') copy.append(node('p',item.detail,'detail'));
-  row.append(kind,copy);
+  const copy = identity(item);
+  row.append(playButton(item),art(item),copy,kind);
   if (item.default) row.append(node('span','✓ Ready','ready'));
   else {
     const group = node('div','','choices');
@@ -429,7 +590,7 @@ function trackRow(item) {
 
 function renderRows(focus=false) {
   const query = $('search').value.trim().toLowerCase();
-  visible = plan.items.filter(it => matches(it,filter) && it.name.toLowerCase().includes(query));
+  visible = plan.items.filter(it => matches(it,filter) && searchable(it,query));
   $('rows').replaceChildren(...visible.map(trackRow));
   $('rows').hidden = !visible.length;
   $('empty').hidden = !!visible.length;
@@ -517,6 +678,7 @@ function showPlan(data) {
 }
 async function request(action) {
   if (working) return;
+  if (action==='apply' || action==='resume') { stopAudio(); songs = []; }
   working = true;
   const payload = action === 'apply' ? {token: plan.token, decisions: Object.fromEntries(decisions)} :
     action === 'status' ? undefined : {};
@@ -586,6 +748,8 @@ $('apply').onclick = () => {
   request('apply');
 };
 function historyView(show) {
+  $('collection').hidden = true;
+  $('library').setAttribute('aria-pressed','false');
   $('history').hidden = !show;
   $('work').hidden = show;
   $('past').setAttribute('aria-pressed',String(show));
@@ -601,6 +765,12 @@ $('closeHelp').onclick = () => $('shortcuts').close();
 document.addEventListener('keydown',e=>{
   if (e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
   const key = e.key;
+  if (e.target===player) return;
+  if (e.target===$('lookup')) {
+    if (key==='Escape') { $('lookup').value=''; listSongs(); }
+    if (['Enter','ArrowDown','Escape'].includes(key)) { e.preventDefault(); selectSong(selected); }
+    return;
+  }
   if (e.target === $('search')) {
     if (key==='Escape' || key==='Enter' || key==='ArrowDown') {
       e.preventDefault();
@@ -615,6 +785,26 @@ document.addEventListener('keydown',e=>{
   if (cmd && key!=='Enter' && key.toLowerCase()!=='z') return;
   if (key==='?') return $('help').click();
   if (key==='h') return historyView($('history').hidden);
+  if (key==='b') {
+    e.preventDefault();
+    return $('collection').hidden ? openLibrary() : historyView(false);
+  }
+  const browsing = !$('collection').hidden;
+  if (key===' ' && !e.target.closest('button') && $('history').hidden) {
+    e.preventDefault();
+    if (!e.repeat) togglePlay(browsing ? selected : visible.find(it=>it.id===cursor));
+    return;
+  }
+  if (browsing) {
+    if (key==='/') { e.preventDefault(); $('lookup').focus(); $('lookup').select(); }
+    if (key==='Escape') { $('lookup').value=''; listSongs(); selectSong(selected); }
+    const step = {ArrowDown:1,j:1,ArrowUp:-1,k:-1,Home:-filtered.length,End:filtered.length,PageUp:-12,PageDown:12};
+    if (Object.hasOwn(step,key)) {
+      e.preventDefault();
+      selectSong(filtered[Math.max(0,Math.min(filtered.length-1,filtered.indexOf(selected)+step[key]))]);
+    }
+    return;
+  }
   if (!$('history').hidden || working) return;
   if (!plan) {
     if (key==='c' && !pending && !e.repeat) $('scan').click();

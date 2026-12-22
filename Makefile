@@ -25,4 +25,4 @@ check: ## Check code and run offline tests in an installed checkout
 	.venv/bin/pytest -q
 
 lab: ## Two disposable libraries on loopback, no Spotify or preexisting database
-	PYTHONPATH=src uv run --no-project --isolated --python 3.13 --with requests python -m libsync.lab
+	PYTHONPATH=src uv run --no-project --isolated --python 3.13 --with requests --with mutagen --with pillow python -m libsync.lab

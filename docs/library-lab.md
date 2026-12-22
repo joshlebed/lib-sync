@@ -15,6 +15,18 @@ profiles do not provide operating system account isolation.
    rename. A fresh scan on either side should show no differences.
 4. Stop with Ctrl+C. All lab files are temporary. Use only generated data.
 
+## Listen without syncing
+
+Open **Library** with `B` to browse local tracks without connecting to the
+hub. Use Refresh after adding files. Search by title, artist, album or
+filename with `/`, then press Enter. Use ↑ and ↓ to move and Space to play
+or pause the selected song. The player stays open while you browse.
+
+Review plays the laptop file when present. Server-only tracks stream
+on demand without installing the file. Playback depends on browser codec
+support. Titles and artwork come from embedded tags, with a filename and
+music note as fallbacks. The lab uses generated 16-second loops and covers.
+
 ## Review with the keyboard
 
 The review screen uses a dark theme regardless of your system setting.
