@@ -27,13 +27,13 @@ h3 { font-size: 16px }
 p, dt, small, .muted { color: var(--quiet) }
 small, dt { font-size: 13px }
 dd { margin-top: 4px; font-weight: 550; font-variant-numeric: tabular-nums }
-button, select, input {
+button, input {
   font: inherit; font-size: 14px; padding: 10px 14px; color: inherit;
   border: 1px solid #cdd5cf; border-radius: 9px; background: white; min-height: 42px;
 }
 button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-weight: 600; cursor: pointer }
-select { cursor: pointer; padding: 8px }
-button:hover:not(:disabled), select:hover { border-color: var(--accent); background: var(--pale) }
+html { scroll-padding-bottom: 100px }
+button:hover:not(:disabled) { border-color: var(--accent); background: var(--pale) }
 button.primary { color: white; background: var(--accent); border-color: var(--accent); padding: 12px 20px }
 button.primary:hover:not(:disabled) { background: #0c4834 }
 button:disabled { opacity: .5; cursor: default }
@@ -68,8 +68,10 @@ dl div + div { padding-left: 24px; border-left: 1px solid var(--line) }
 .detail { font-size: 13px; margin-top: 4px }
 .kind { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; margin-right: 7px }
 .kind:not(.attention) { background: #edf2ef; color: #47594f }
-select { width: 100%; min-width: 0 }
-select.required { border-color: #cb863a }
+.choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+.choices button { font-size: 13px; padding: 7px 4px; scroll-margin-bottom: 90px }
+.choices.required button { border-color: #cb863a }
+.choices button[aria-pressed=true] { color: white; background: var(--accent); border-color: var(--accent) }
 #pager { border-top: 1px solid var(--line) }
 #actions { position: sticky; bottom: 0; padding: 16px 0; background: #f6f8f6f7 }
 #history { margin-top: 30px }
@@ -264,24 +266,34 @@ function trackRow(item) {
     else row.append(node('span', item.choices[0].label));
     return row;
   }
-  const select = document.createElement('select');
-  select.setAttribute('aria-label', 'Action for ' + item.name + '. ' + item.detail);
-  if (!item.default) select.add(new Option('Choose an action', ''));
-  for (const choice of item.choices) select.add(new Option(choice.label, choice.value));
-  select.value = decisions.get(item.id) || '';
-  select.classList.toggle('required', !select.value);
-  select.addEventListener('change', () => {
-    if (select.value) decisions.set(item.id, select.value);
-    else decisions.delete(item.id);
-    select.classList.toggle('required', !select.value);
-    controls();
-    if (requiredOnly && select.value) {
-      if (decisions.size === plan.items.length) requiredOnly = false;
-      renderRows();
-      ($('rows').querySelector('select.required') || $('confirm')).focus();
+  const choices = node('div', '', 'choices');
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', 'Action for ' + item.name + '. ' + item.detail);
+  function showSelection() {
+    choices.classList.toggle('required', !decisions.has(item.id));
+    for (const button of choices.children) {
+      button.setAttribute('aria-pressed', String(button.value === decisions.get(item.id)));
     }
-  });
-  row.append(select);
+  }
+  for (const choice of item.choices) {
+    const button = node('button', choice.label);
+    button.type = 'button';
+    button.value = choice.value;
+    button.onclick = () => {
+      if (decisions.get(item.id) === choice.value) decisions.delete(item.id);
+      else decisions.set(item.id, choice.value);
+      showSelection();
+      controls();
+      if (requiredOnly && decisions.has(item.id)) {
+        if (decisions.size === plan.items.length) requiredOnly = false;
+        renderRows();
+        ($('rows').querySelector('.choices.required button') || $('confirm')).focus();
+      }
+    };
+    choices.append(button);
+  }
+  showSelection();
+  row.append(choices);
   return row;
 }
 

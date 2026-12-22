@@ -76,16 +76,24 @@ def test_pg_browser_roundtrip(tmp_path, monkeypatch):
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url)
             page.locator("#scan").click()
-            page.locator("select").first.wait_for()
+            page.locator(".choices").first.wait_for()
             assert page.locator("#confirm").is_disabled()
             if index == 0:
-                assert page.locator("select").count() == 2
+                assert page.locator(".choices").count() == 2
                 page.locator("#cancel").click()
                 assert hub.state()["revision"] == 2
                 page.locator("#scan").click()
-                page.locator("select").first.wait_for()
-            for choice in page.locator("select").all():
-                choice.select_option("local" if index == 0 else "server")
+                page.locator(".choices").first.wait_for()
+            for choice in page.locator(".choices").all():
+                button = choice.get_by_role(
+                    "button", name="Use laptop" if index == 0 else "Use server"
+                )
+                button.click()
+                assert button.get_attribute("aria-pressed") == "true"
+                button.click()
+                assert button.get_attribute("aria-pressed") == "false"
+                assert page.locator("#confirm").is_disabled()
+                button.click()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             page.locator("#confirm").click()
             page.locator("#apply").click()
