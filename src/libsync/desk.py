@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, client.status())
         elif self.command == "POST":
             if (
-                self.headers.get("X-Libsync") != "1"
+                self.headers.get("X-libsync") != "1"
                 or self.headers.get_content_type() != "application/json"
             ):
                 return self.respond(403, {"error": "Use the local review page"})

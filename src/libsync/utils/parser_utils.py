@@ -8,7 +8,7 @@ from libsync.utils.rekordbox_library import LibsyncCommand
 def get_cli_argparser():
     """get parser for CLI arguments"""
 
-    parser = argparse.ArgumentParser(description="Libsync CLI")
+    parser = argparse.ArgumentParser(description="libsync CLI")
     parser.add_argument(
         "-v", "--verbose", action="count", default=0, help="increase output verbosity"
     )

@@ -188,7 +188,7 @@ def test_web_and_cli(lab):
             s.trust_env = False
             assert s.get(url).ok
             assert s.post(url + "/api/preview", json={}).status_code == 403
-            s.headers["X-Libsync"] = "1"
+            s.headers["X-libsync"] = "1"
             review = s.post(url + "/api/preview", json={}).json()
             assert not hub.state()["tracks"]
             body = {
@@ -310,7 +310,7 @@ def test_listen_without_sync(lab, tmp_path):
     with running(serve(b)) as port, requests.Session() as s:
         s.trust_env = False
         url = f"http://127.0.0.1:{port}"
-        s.headers["X-Libsync"] = "1"
+        s.headers["X-libsync"] = "1"
         listing = s.post(url + "/api/library", json={}).json()
         assert [track["name"] for track in listing] == ["Local.wav"]
         assert not listing[0].get("cover")

@@ -76,7 +76,7 @@ def get_rekordbox_library(
             if playlist_name in rekordbox_playlist_names_set:
                 string_utils.print_libsync_status_error(
                     f'Found duplicate playlist name "{playlist_name}". '
-                    + "Libsync doesn't support this. "
+                    + "libsync doesn't support this. "
                     + "Please rename this duplicate playlist in rekordbox and export again."
                 )
                 exit(1)

@@ -1,6 +1,6 @@
-# Lib-Sync
+# libsync
 
-Lib-Sync is a collection of tools for managing your music library across different platforms.
+libsync is a collection of tools for managing your music library across different platforms.
 
 ## Features
 
@@ -39,7 +39,7 @@ This preview makes no changes and does not establish a sync baseline.
 
 Please make sure you have Python 3.11 or newer (python --version).
 
-### Install lib-sync
+### Install libsync
 
 ```bash
 # with uvx (recommended)
@@ -52,7 +52,7 @@ pipx install lib-sync
 python -m pip install lib-sync
 ```
 
-### Upgrade lib-sync
+### Upgrade libsync
 
 ```bash
 # with uv (recommended)
@@ -183,7 +183,7 @@ Results are written to `~/.libsync/data/shazam_experiment_results.jsonl` (struct
 
 ### Audio Analysis Scripts
 
-In addition to the CLI commands, lib-sync includes standalone scripts for analyzing audio recordings.
+In addition to the CLI commands, libsync includes standalone scripts for analyzing audio recordings.
 
 #### BPM Analysis
 
@@ -258,7 +258,7 @@ libsync -vv sync
 
 ## Manual Track Matching
 
-After running sync at least once, Lib-Sync creates a CSV file in `~/.libsync/data/` with your track mappings. You can manually improve the matches:
+After running sync at least once, libsync creates a CSV file in `~/.libsync/data/` with your track mappings. You can manually improve the matches:
 
 1. Open the generated CSV file in `~/.libsync/data/`
 2. To manually match a track:

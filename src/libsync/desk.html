@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Libsync · Review</title>
+<title>libsync · Review</title>
 <style>
 :root {
   color-scheme:dark;
@@ -191,7 +191,7 @@ dialog .line { font-size:13px }
 }
 </style>
 <header>
-  <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path stroke="currentColor" d="M3 10v4m4-8v12"/><path d="M12 3v18"/><path stroke="currentColor" d="M17 7v10m4-7v4"/></svg><h1>Libsync</h1></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path stroke="currentColor" d="M3 10v4m4-8v12"/><path d="M12 3v18"/><path stroke="currentColor" d="M17 7v10m4-7v4"/></svg><h1>libsync</h1></div>
   <nav class="tabs" aria-label="View"><button id="review" aria-pressed="true">Review</button><button id="library" aria-pressed="false">Library</button><button id="past" aria-pressed="false">History</button></nav>
   <div id="progress"><span id="counter">Manual sync</span><div id="meter"><div id="fill"></div></div></div>
   <div class="spacer"></div><span id="device"></span>
@@ -344,7 +344,7 @@ async function api(url, payload) {
   const options = {cache: 'no-store'};
   if (payload !== undefined) {
     options.method = 'POST';
-    options.headers = {'Content-Type': 'application/json', 'X-Libsync': '1'};
+    options.headers = {'Content-Type': 'application/json', 'X-libsync': '1'};
     options.body = JSON.stringify(payload);
   }
   const response = await fetch('/api/' + url, options);
