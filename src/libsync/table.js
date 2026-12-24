@@ -341,8 +341,9 @@ function render(mode='filter') {
     if(current<0) current=visible.indexOf(previous.id);
     if(current<0) current=Math.min(old,Math.max(0,visible.length-1));
   }
-  if(mode==='sort' && !followCursor && !selected.size)current=0;
-  anchor=mode==='sort'&&prevAnchor?entries.findIndex(e=>e.pos===prevAnchor.pos):current;
+  const keepCursor=followCursor||selected.size>0;
+  if(mode==='sort' && !keepCursor)current=0;
+  anchor=mode==='sort'&&keepCursor&&prevAnchor?entries.findIndex(e=>e.pos===prevAnchor.pos):current;
   if(anchor<0)anchor=current;
   $('scroll').setAttribute('aria-rowcount',entries.length+1);
   rows.style.height=(entries.length*rowHeight())+'px';

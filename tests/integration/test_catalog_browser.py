@@ -163,6 +163,21 @@ def test_table_workflow():
         keys = page.keyboard.press
         expect(page.locator("#count")).to_have_text("500 tracks")
         assert rows.count() < 60
+        # An untouched cursor resets to the first sorted row. Its anchor must move too.
+        for keyboard in (True, False):
+            heading = page.locator('[data-sort="title"]')
+            heading.click()
+            heading.click()
+            if keyboard:
+                keys("ArrowDown")
+                keys("Shift+ArrowDown")
+            else:
+                rows.nth(1).locator(".col-title b").click(modifiers=["Shift"])
+            keys("t")
+            assert page.evaluate("edit.ids") == ["499", "498"]
+            keys("Escape")
+            page.reload()
+            expect(rows.first).to_have_attribute("data-id", "0")
         rows.first.focus()
         keys("End")
         expect(page.locator(".track:focus")).to_have_attribute("aria-rowindex", "501")
