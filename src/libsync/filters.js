@@ -1,5 +1,5 @@
 // Keep the search index and all filter choices on this device.
-function libraryFilters({root, search, onChange, onExit, onUnmatch}) {
+function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) {
   const toggle = document.getElementById('filterToggle');
   root.innerHTML = `
     <div id="filterPanel" role="group" aria-label="Track filters" hidden>
@@ -259,6 +259,9 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch}) {
     else expand(false);
   };
   root.onkeydown = e => {
+    if([min,max].includes(e.target) && ['Enter','ArrowDown'].includes(e.key)){
+      e.preventDefault();e.stopPropagation();onResults();return;
+    }
     if (e.key === 'Escape' && !panel.hidden) {
       e.preventDefault();
       e.stopPropagation();

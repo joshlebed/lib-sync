@@ -4,7 +4,7 @@ function playlistTree({root, groups, select, enter}) {
   const fold = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   // Index folders before placing playlists. Insert each branch at the position
   // of its first playlist, retaining sibling order and duplicate playlist names.
-  for (let i = 3; i < groups.length; i++) {
+  for (let i = 0; i < groups.length; i++) {
     const group = groups[i];
     const parts = group.parts?.length ? group.parts : [group.path];
     const item = {
@@ -148,7 +148,7 @@ function playlistTree({root, groups, select, enter}) {
         if (item.children.length && isOpen(item)) walk(item.children);
       });
     }
-    walk(top);
+    walk(query ? top : top.filter(item=>item.index>=3));
     tree.replaceChildren(fragment);
     tree.scrollTop = scroll;
     while (cursor && !visible.includes(cursor)) cursor = cursor.parent;
@@ -235,7 +235,10 @@ function playlistTree({root, groups, select, enter}) {
     const i = visible.indexOf(item);
     switch (event.key) {
       case 'ArrowDown': focusItem(visible[i+1]); break;
-      case 'ArrowUp': focusItem(visible[i-1]); break;
+      case 'ArrowUp':
+        if(i>0)focusItem(visible[i-1]);
+        else document.querySelector('#views button:last-child')?.focus();
+        break;
       case 'Home': focusItem(visible[0]); break;
       case 'End': focusItem(visible.at(-1)); break;
       case 'ArrowRight':
@@ -257,7 +260,7 @@ function playlistTree({root, groups, select, enter}) {
         search();
         break;
       default: {
-        if (event.key.length !== 1 || event.key === '/' || event.key === '?') return;
+        if (event.key.length !== 1 || '/ ?[],.'.includes(event.key)) return;
         const now = performance.now(), letter = fold(event.key);
         type = now - typedAt > 700 || type === letter ? letter : type + letter;
         typedAt = now;
@@ -290,6 +293,7 @@ function playlistTree({root, groups, select, enter}) {
       if (cursor) focusItem(cursor);
       else input.focus();
     },
+    first() { if(visible.length)focusItem(visible[0]);else input.focus(); },
     find() {
       input.focus();
       input.select();

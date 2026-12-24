@@ -82,9 +82,10 @@ the laptop recovery copy. These browser operations never call Spotify.
 
 - **T** opens tag suggestions for the marked tracks or the current track.
   Use arrows and Enter to choose tags. Review the titles before saving.
-  **M** toggles compatible tracks around the current tempo and key.
+  Press **M** on a matching track to use it as the new reference.
+  Press **M** on the reference itself to restore the previous filters.
   **[** and **]** step through tracks. Comma and period seek ten seconds.
-- **Command+K** finds a playlist. Type a name, then press Enter to open it.
+- **Command+K** finds a collection, folder or playlist. Type a name, then press Enter to open it.
   Use the arrow keys to navigate the tree. The folder name shows all its
   tracks once. A playlist retains repeated entries and the original order.
   The arrow beside a folder toggles expansion. Drag the sidebar edge or
@@ -95,7 +96,8 @@ the laptop recovery copy. These browser operations never call Spotify.
 - **/** searches the current view. Try `artist:"example duo" -tag:vocal`,
   `bpm:118-124 rating:>=4` or `key:8A`. Use **F** for filters including
   any/all tag matching. **M** uses the focused track's BPM ±3% and
-  compatible Camelot keys, keeping the other active filters.
+  compatible Camelot keys, keeping the other active filters. From a playlist,
+  use the match count in the status bar to look across the full library.
 - Click a column heading to sort ascending, descending, then clear.
   Shift-click another heading for a second sort. Click **#** to restore
   playlist order. Sorting never changes the imported playlists. Drag
@@ -106,5 +108,5 @@ the laptop recovery copy. These browser operations never call Spotify.
   **J** reveals the current track. **Command+A** selects the filtered set.
   Repeated tracks share a single edit. Filtering keeps only marks still visible.
 
-After updating a laptop, restart the launcher to load the new gateway.
-Deploy all catalog JS and CSS assets alongside the HTML and Python modules.
+Restart the launcher after a helper upgrade. UI-only changes appear on
+refresh. Running the launcher online caches that release for offline use.

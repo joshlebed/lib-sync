@@ -98,10 +98,12 @@ aside #views button { font-size:12px; padding:5px 9px }
 .col-bpm,.col-duration { text-align:right }
 .col-labels { color:#c1c4d6 }
 .heading:has([data-sort=bpm]) button,.heading:has([data-sort=duration]) button { text-align:right }
-#notice { position:fixed; z-index:4; bottom:62px; left:50%; transform:translateX(-50%); background:#252933; border:1px solid #424552; border-radius:6px; box-shadow:0 3px 12px #0005; pointer-events:none; max-width:90vw }
+#notice { display:flex; align-items:center; justify-content:center; gap:10px; background:#20232d; border-bottom:1px solid var(--line); padding:3px 10px }
+#closeNotice { font-size:16px; line-height:1; background:transparent; padding:4px 6px; border:0; color:var(--dim) }
+#match[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--active) }
 @media(max-width:650px) {
   .bar:has(#approve:not([hidden])) #match { display:none }
-  #notice { bottom:105px; width:max-content }
+
 }
 #memberOptions { display:grid; margin-top:12px; max-height:54dvh; overflow:auto; padding:4px; gap:3px }
 #memberOptions button { white-space:normal; text-align:left; padding:7px 9px; border:none; background:none }
@@ -125,7 +127,9 @@ aside #views button { font-size:12px; padding:5px 9px }
 @media(max-width:350px) { #connection { font-size:0; gap:0 } }
 footer { background:#15171d; padding:9px 16px; gap:12px; border-top:1px solid #393c48 }
 footer audio { display:none }
-footer #now { flex:0 1 clamp(160px,22vw,350px); min-width:0 }
+footer #now { flex:0 1 clamp(160px,22vw,350px); display:block; text-align:left; border-radius:4px; min-width:0; height:auto; overflow:hidden }
+footer #now:disabled { opacity:1 }
+footer #now:enabled:hover b { color:var(--accent) }
 footer #now b { display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 footer .art { border-radius:5px; width:42px; height:42px }
 footer button { display:grid; place-items:center; width:28px; height:30px; padding:0; border:0; border-radius:100%; background:transparent; color:#d8dbe8 }
@@ -151,3 +155,5 @@ footer input[type=range]:disabled { opacity:.55; cursor:default }
   #seek { height:32px }
   footer .art { width:36px; height:36px }
 }
+
+.track.reference .col-title b::before { content:'◆'; color:var(--accent); font-size:10px; margin-right:6px }

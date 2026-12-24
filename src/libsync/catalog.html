@@ -115,7 +115,7 @@ textarea { resize:vertical }
   <button id="syncDesk" title="Review laptop changes" hidden>Sync</button>
   <button id="history">History</button><button id="help" aria-label="Keyboard shortcuts">?</button>
 </header>
-<div id="notice" role="status" hidden></div>
+<div id="notice" hidden><span id="message" role="status"></span><button id="closeNotice" aria-label="Dismiss notification">×</button></div>
 <main>
   <aside aria-label="Browse">
     <div class="over">Collection</div><div id="views"></div>
@@ -140,12 +140,12 @@ textarea { resize:vertical }
       <div id="rows" role="rowgroup"></div>
     </div>
     <div id="empty">Loading library…</div>
-    <div id="statusbar"><span id="summary"></span><button id="inLists" disabled title="Playlists containing the focused track (P)">In playlists</button><button id="resetSort" hidden></button><button id="reveal" hidden>Show playing</button></div>
+    <div id="statusbar"><span id="summary"></span><button id="allMatches" hidden></button><button id="inLists" disabled title="Playlists containing the focused track (P)">In playlists</button><button id="resetSort" hidden></button><button id="reveal" hidden>Show playing</button></div>
   </section>
 </main>
 <footer>
   <div id="art" class="art"></div>
-  <button id="now" class="clip" disabled style="text-align:left;background:none;border:none;padding:0"><b>Ready to play</b><div class="sub">Enter plays a track · Space pauses</div></button>
+  <button id="now" class="clip" disabled><b>Ready to play</b><div class="sub">Enter plays · Space pauses</div></button>
   <audio preload="none" aria-label="Player"></audio>
   <div class="line transport">
     <button id="prev" aria-label="Previous track" title="Previous track · [" disabled><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zm12 0v12L7 10z"/></svg></button>
@@ -216,8 +216,8 @@ textarea { resize:vertical }
   <p><kbd>Home / End</kbd> First or last · <kbd>PgUp / PgDn</kbd> Jump by a page</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> Save tags</p>
   <p><kbd>P</kbd> Find the focused track in other playlists</p>
-  <p><kbd>M</kbd> Match focused track within ±3% BPM and compatible keys</p>
-  <p><kbd>⌘ / Ctrl K</kbd> Find playlist · <kbd>F</kbd> Filters</p>
+  <p><kbd>M</kbd> Match tempo ±3% and key · Repeat on reference to clear</p>
+  <p><kbd>⌘ / Ctrl K</kbd> Find playlist or collection · <kbd>F</kbd> Filters</p>
   <p><kbd>←</kbd> Playlist tree · <kbd>→</kbd> Expand · <kbd>Enter</kbd> Open</p>
   <p><kbd>Alt ← / →</kbd> View history · <kbd>J</kbd> Jump to playing</p>
   <p>Click a heading to cycle ascending, descending and original order. Shift adds a second sort. # restores playlist order.</p>
@@ -249,8 +249,10 @@ function notify(message, error = false) {
   if(message && !error && !catalog?.offline)noticeTimer=setTimeout(()=>notify(''),3500);
   $('notice').hidden = !message;
   $('notice').classList.toggle('error',error);
-  $('notice').textContent = message;
+  $('message').setAttribute('role',error?'alert':'status');
+  $('message').textContent = message;
 }
+$('closeNotice').onclick=()=>{notify('');if(visible.length)move(current);else search.focus();};
 async function request(path, body) {
   const response = await fetch(path, body ? {
     method:'POST', headers:{'Content-Type':'application/json','X-libsync':'1'}, body:JSON.stringify(body)
@@ -285,10 +287,16 @@ function mediaUrl(kind,id) {
 function cover(id, box) {
   const image = node('img');
   image.alt = '';
+  image.style.visibility='hidden';
+  image.onload=()=>image.style.visibility='visible';
   image.loading = 'lazy';
   image.fetchPriority='low';
   image.crossOrigin='anonymous';
-  image.onerror=()=>image.remove();
+  image.onerror=()=>{
+    if(central && image.src.startsWith(helperOrigin+'/') && !catalog.offline){
+      image.src='/cover/'+encodeURIComponent(id);
+    }else image.remove();
+  };
   const url=mediaUrl('cover',id);
   if(box.id==='art')image.src=url;
   else setTimeout(()=>{if(image.isConnected)image.src=url;},75);
@@ -309,7 +317,7 @@ function stepTrack(delta){
   const index=transport();
   if(index<0||!visible[index+delta])return;
   const next=index+delta;
-  if(!playerId||index===current)move(next,rows.contains(document.activeElement));
+  if(!playerId||index===current)jump(next,rows.contains(document.activeElement));
   listen(visible[next],true,next);
 }
 function position() {
@@ -419,6 +427,7 @@ function paintTags() {
   const chosen=new Set(tagNames(draft.value).map(x=>x.toLowerCase()));
   const remove=form.elements.tagAction.value==='remove_labels';
   const matches=edit.vocabulary.filter(t=>(!remove||t.count)&&t.key.includes(query));
+  if(query)matches.sort((a,b)=>Number(b.key.startsWith(query))-Number(a.key.startsWith(query)));
   if(query&&!remove&&!query.includes(',')&&!matches.some(t=>t.key===query)) {
     matches.push({name:tagSearch.value.trim(),key:query,count:0,create:true});
   }
@@ -438,7 +447,7 @@ function paintTags() {
   }
   if(!matches.length)tagList.append(node('small','',query?'No matching tags':'No tags yet'));
   tagList.scrollTop=0;
-  if(query&&matches.length)highlightTag(Math.max(0,matches.findIndex(x=>x.key===query)));
+  if(query&&matches.length)highlightTag(Math.max(0,matches.findIndex(x=>!x.create&&x.key===query)));
 }
 function highlightTag(index) {
   const options=tagList.querySelectorAll('[role=option]');
@@ -451,6 +460,7 @@ function highlightTag(index) {
   active.scrollIntoView({block:'nearest'});
 }
 function toggleTag(item) {
+  $('failure').textContent='';
   const names=tagNames(draft.value);
   const rest=names.filter(name=>name.toLowerCase()!==item.key);
   if(rest.length===names.length)rest.push(item.name);
@@ -464,7 +474,18 @@ function toggleTag(item) {
   if(keep)highlightTag(index);
 }
 tagSearch.oninput=paintTags;
-draft.oninput=paintTags;
+draft.oninput=()=>{
+  paintTags();
+  const known=new Set(edit.vocabulary.map(t=>t.key));
+  const extra=tagNames(draft.value).filter(t=>!known.has(t.toLowerCase()));
+  $('failure').textContent=extra.length?'New tags to review · '+extra.join(', '):'';
+};
+draft.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.metaKey&&!e.ctrlKey){
+    e.preventDefault();
+    $('save').focus();
+  }
+};
 $('modeLabel').onchange=setTagMode;
 tagSearch.onkeydown=e=>{
   if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -517,7 +538,7 @@ function openEdit(review) {
   }
   if(!review)prepareTags(ids);
   editor.showModal();
-  if (!review) form.elements.labels.focus(); else $('cancel').focus();
+  if (!review) tagSearch.focus(); else $('cancel').focus();
 }
 $('edit').onclick = () => openEdit();
 $('dismiss').onclick = () => openEdit('dismissed');
