@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: libsync
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "libsync"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [private]
+  hub:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    user: "${OWNER:?}"
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LIBSYNC_DSN: postgresql://postgres:${DB_PASSWORD:?}@db/libsync
+      LIBSYNC_HUB_TOKEN: ${LIBSYNC_HUB_TOKEN:?}
+    volumes:
+      - type: bind
+        source: ${STORE:?}/data
+        target: /data
+        bind:
+          create_host_path: false
+    ports: ["127.0.0.1:8787:8787"]
+    networks: [private, ingress]
+volumes:
+  pg:
+networks:
+  private:
+    internal: true
+  ingress:

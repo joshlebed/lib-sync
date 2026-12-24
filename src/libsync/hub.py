@@ -23,6 +23,7 @@ from libsync.media import byte_range, chunks, metadata
 DIGEST = re.compile("[0-9a-f]{64}")
 MAX_COMMIT = 64 * 1024 * 1024
 CHUNK = 1024 * 1024
+IMPORT_DEVICE = "rekordbox import"
 
 
 class Problem(Exception):
@@ -91,7 +92,54 @@ def _sync_dir(path):
         os.close(fd)
 
 
-def backup_states(archive):
+def _check_catalog(catalog, tracks):
+    """The immutable import index refers to revision one, even after deletions."""
+    if not isinstance(catalog, dict) or set(catalog) != {
+        "playlists",
+        "playlist_mappings",
+        "folders",
+        "source_checksums",
+    }:
+        raise ValueError("Invalid import catalog")
+    if not isinstance(catalog["source_checksums"], dict) or not all(
+        isinstance(catalog[k], list) for k in ("playlists", "playlist_mappings", "folders")
+    ):
+        raise ValueError("Invalid import metadata")
+    membership = {uid: [] for uid in tracks}
+    for entry in catalog["playlists"]:
+        if (
+            not isinstance(entry, dict)
+            or not _text(entry.get("path"))
+            or not isinstance(entry.get("ids"), list)
+            or not all(isinstance(uid, str) and uid in tracks for uid in entry["ids"])
+        ):
+            raise ValueError("Invalid imported playlist")
+        for uid in dict.fromkeys(entry["ids"]):
+            membership[uid].append(entry["path"])
+    if any(
+        json.loads(tracks[uid]["tags"].get("playlists", "[]")) != paths
+        for uid, paths in membership.items()
+    ):
+        raise ValueError("Playlist membership mismatch")
+
+
+def _publish_catalog(root, catalog):
+    """Publish once, allowing a retry only when the index is identical."""
+    target = root / "catalog.json"
+    data = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode()
+    with tempfile.NamedTemporaryFile(dir=root) as temp:
+        temp.write(data)
+        temp.flush()
+        os.fsync(temp.fileno())
+        try:
+            os.link(temp.name, target)
+        except FileExistsError:
+            if target.is_symlink() or target.read_bytes() != data:
+                raise ValueError("Existing catalog does not match this import") from None
+        _sync_dir(root)
+
+
+def backup_states(archive, *, catalog_out=None):
     """Validate one full revision at a time before publishing the recovery copy."""
     with gzip.open(archive, "rb") as stream:
         line = stream.readline()
@@ -101,9 +149,11 @@ def backup_states(archive):
         header = json.loads(line[: -len(suffix)] + b"}", object_pairs_hook=_unique)
         if (
             not isinstance(header, dict)
-            or set(header) != {"version", "hub"}
-            or type(header["version"]) is not int
-            or header["version"] != 1
+            or type(header.get("version")) is not int
+            or not (
+                (header["version"] == 1 and set(header) == {"version", "hub"})
+                or (header["version"] == 2 and set(header) == {"version", "hub", "catalog"})
+            )
         ):
             raise ValueError("Unsupported backup")
         restored_id = header["hub"]
@@ -124,12 +174,22 @@ def backup_states(archive):
             ):
                 raise ValueError("Inconsistent backup")
             _validate(item["tracks"])
+            if rev == 1:
+                if (item["device"] == IMPORT_DEVICE) != ("catalog" in header):
+                    raise ValueError("Inconsistent import metadata")
+                if "catalog" in header:
+                    _check_catalog(header["catalog"], item["tracks"])
             yield item
             if not line.endswith(b","):
                 break
             rev += 1
         if stream.read(3) != b"]}":
             raise ValueError("Incomplete backup")
+        if "catalog" in header:
+            if rev == 0:
+                raise ValueError("Missing import revision")
+            if catalog_out is not None:
+                catalog_out.update(header["catalog"])
 
 
 class Hub:
@@ -252,13 +312,15 @@ class Hub:
             if hashlib.file_digest(f, "sha256").hexdigest() != digest:
                 raise Problem(409, "Corrupt stored blob")
 
-    def commit(self, payload):
+    def commit(self, payload, *, import_catalog=None):
         if not isinstance(payload, dict) or set(payload) != {"hub", "revision", "device", "tracks"}:
             raise ValueError("Invalid request fields")
         tracks, device = payload["tracks"], payload["device"]
         if not _text(device) or not device.strip() or len(device) > 255:
             raise ValueError("Invalid device name")
         _validate(tracks)
+        if (device == IMPORT_DEVICE) != (import_catalog is not None):
+            raise ValueError("Reserved import device")
         with self._db() as db:
             self._lock(db)
             old = self._state(db)
@@ -282,6 +344,11 @@ class Hub:
             removed = len(previous.keys() - tracks.keys())
             edited = sum(tracks[k] != previous[k] for k in tracks.keys() & previous.keys())
             summary = f"{device} · {added} added, {edited} updated, {removed} removed"
+            if import_catalog is not None:
+                if revision:
+                    raise ValueError("Import requires an empty hub")
+                _check_catalog(import_catalog, tracks)
+                _publish_catalog(self.root, import_catalog)
             self._insert(db, revision + 1, _now(), device, summary, tracks)
             return {"hub": self.id, "revision": revision + 1, "tracks": tracks}
 
@@ -290,6 +357,22 @@ class Hub:
         with self._db() as db, gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as out:
             last = self._state(db, revision)["revision"]
             header = {"version": 1, "hub": self.id}
+            sidecar = self.root / "catalog.json"
+            imported = (
+                last
+                and db.execute("SELECT device FROM libsync_revisions WHERE revision=1").fetchone()[
+                    0
+                ]
+                == IMPORT_DEVICE
+            )
+            if imported and not sidecar.exists():
+                raise ValueError("Missing import catalog")
+            if imported:
+                if sidecar.is_symlink() or not sidecar.is_file():
+                    raise ValueError("Invalid catalog path")
+                catalog = json.loads(sidecar.read_bytes(), object_pairs_hook=_unique)
+                _check_catalog(catalog, self._state(db, 1)["tracks"])
+                header.update(version=2, catalog=catalog)
             out.write(json.dumps(header)[:-1].encode() + b',"states":[\n')
             # A server-side cursor avoids buffering an entire PostgreSQL catalog.
             cursor = db.cursor(name="libsync_backup") if self.dsn else db.cursor()
@@ -316,7 +399,8 @@ class Hub:
             if self._state(db)["revision"] != 0:
                 raise ValueError("Restore requires an empty catalog")
             verified = set()
-            for item in backup_states(archive):
+            catalog = {}
+            for item in backup_states(archive, catalog_out=catalog):
                 rev = item["revision"]
                 restored_id = item["hub"]
                 for track in item["tracks"].values():
@@ -339,6 +423,10 @@ class Hub:
                     db.execute(
                         sql.replace("?", "%s") if self.dsn else sql, (restored_id, item["at"])
                     )
+            if catalog:
+                _publish_catalog(self.root, catalog)
+            elif (self.root / "catalog.json").exists():
+                raise ValueError("Unexpected existing import catalog")
         self.id = restored_id
         with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as marker:
             marker.write(restored_id.encode())
@@ -375,7 +463,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(payload)
 
-    def _send_blob(self, file):
+    def _send_blob(self, file, mime="application/octet-stream"):
         with file.open("rb") as stream:
             size = os.fstat(stream.fileno()).st_size
             headers = {"Accept-Ranges": "bytes"}
@@ -390,7 +478,7 @@ class _Handler(BaseHTTPRequestHandler):
             if header:
                 stream.seek(start)
                 headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
-            self._headers(206 if header else 200, end - start, "application/octet-stream", headers)
+            self._headers(206 if header else 200, end - start, mime, headers)
             if self.command != "HEAD":
                 for chunk in chunks(stream, end - start):
                     self.wfile.write(chunk)

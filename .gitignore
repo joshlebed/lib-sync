@@ -18,3 +18,5 @@ data/
 .mypy_cache/
 
 build/
+
+deploy.local.mk

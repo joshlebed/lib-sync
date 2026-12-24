@@ -8,6 +8,12 @@ libsync is a collection of tools for managing your music library across differen
 - **Analyze**: Analyze your Rekordbox library for insights and statistics
 - **Identify**: Identify songs from recordings or YouTube sets using audio fingerprinting
 
+## Self-hosted library
+
+The [private hub](docs/catalog.md) adds a PostgreSQL catalog, playback,
+manual review, bulk tags and explicit laptop sync. Start with the lab
+before attaching an existing collection.
+
 ## Try the two-user sync lab
 
 From a checkout with uv, run `make lab`. Open the two local links in the

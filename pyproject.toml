@@ -79,4 +79,4 @@ ignore = ["E501", "C901"]  # Line too long (eventually fix)
 strict = true
 
 [tool.setuptools.package-data]
-libsync = ["desk.html"]
+libsync = ["desk.html", "catalog.html"]

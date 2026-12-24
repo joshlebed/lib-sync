@@ -333,3 +333,140 @@ def test_listen_without_sync(lab, tmp_path):
         local.rename(tmp_path / "copy.wav")
         local.symlink_to(tmp_path / "copy.wav")
         assert s.get(url + "/audio/" + listing[0]["audio"]).status_code == 409
+
+
+@pytest.fixture
+def attached_seed(lab, tmp_path):
+    import hashlib
+    import io
+    from uuid import uuid4
+
+    hub, a, _ = lab
+    music = tmp_path / "Existing"
+    music.mkdir()
+    tracks = {}
+    for name, data, tags in (
+        ("Hôtel.mp3", b"one", {}),
+        ("Twin.mp3", b"one", {}),
+        ("Later.mp3", b"two", {"review": "pending"}),
+        ("Queue.mp3", b"three", {"review": "pending"}),
+    ):
+        sha = hashlib.sha256(data).hexdigest()
+        hub.upload(sha, io.BytesIO(data), len(data))
+        tracks[str(uuid4())] = dict(name=name, sha256=sha, tags=tags)
+        if name != "Later.mp3":
+            (music / name.replace("ô", "o\u0302")).write_bytes(data)
+    (music / "Later.flac").write_bytes(b"original")
+    hub.commit({**hub.state(), "tracks": tracks, "device": "Seed"})
+    return hub, a, music, tmp_path / "Attached"
+
+
+def test_attach_existing_library(attached_seed, monkeypatch, capsys, tmp_path):
+    from libsync.attach import main
+
+    hub, a, music, workspace = attached_seed
+    first, _, later, queue = hub.state()["tracks"]
+    original = {p.name: (p.read_bytes(), p.stat().st_ino) for p in music.iterdir()}
+    monkeypatch.delenv("LIBSYNC_HUB_TOKEN")
+    monkeypatch.setenv("LIBSYNC_TOKEN", a.token)
+    main([str(workspace), str(music), "Laptop", str(a.port)])
+    assert '"tracks": 2' in capsys.readouterr().out
+    assert not list((workspace / "blobs").iterdir())
+    client = Client(workspace, a.token)
+    assert client.preview()["items"] == []
+    assert hub.state()["revision"] == 1
+    assert client.status()["last_backup"] is None
+    with pytest.raises(ValueError):
+        client.tag(queue, "review", "approved")
+    with pytest.raises(ValueError):
+        client.tag(first, "review", "dismissed")
+
+    client.tag(first, "genre", "House")
+    sync(client)
+    assert {p.name: (p.read_bytes(), p.stat().st_ino) for p in music.iterdir()} == original
+    assert hub.state()["tracks"][first]["tags"] == {"genre": "House"}
+    dest = tmp_path / "Recovery"
+    shutil.copytree(workspace / "blobs", dest / "blobs")
+    fresh = Hub(dest)
+    fresh.restore(workspace / "backups" / "catalog.json.gz")
+    assert fresh.state() == hub.state()
+    assert fresh.history() == hub.history()
+
+    changed = hub.state()
+    changed["tracks"][later]["tags"]["review"] = "approved"
+    changed["tracks"][queue]["tags"]["review"] = "dismissed"
+    hub.commit({**changed, "device": "Review"})
+    assert [i["name"] for i in client.preview()["items"]] == ["Later.mp3"]
+    sync(client)
+    assert (music / "Later.mp3").read_bytes() == b"two"
+    assert (music / "Later.flac").read_bytes() == b"original"
+    assert (music / "Queue.mp3").read_bytes() == b"three"
+    assert client.preview()["items"] == []
+    assert client.status()["tracks"] == 3
+
+    changed = hub.state()
+    changed["tracks"][first]["name"] = "New name.mp3"
+    hub.commit({**changed, "device": "Rename"})
+    sync(client, "server")
+    assert (music / "New name.mp3").read_bytes() == b"one"
+    assert (music / "Twin.mp3").read_bytes() == b"one"
+    assert list((workspace / "history").glob("*/*.mp3"))
+    assert client.preview()["items"] == []
+
+
+@pytest.mark.parametrize("problem", ["missing", "changed", "extra", "symlink", "nested", "token"])
+def test_attach_refuses_unsafe_baseline(attached_seed, problem):
+    from libsync.attach import attach
+
+    hub, a, music, root = attached_seed
+    if problem == "missing":
+        (music / "Twin.mp3").unlink()
+    if problem == "changed":
+        (music / "Twin.mp3").write_bytes(b"changed")
+    if problem == "extra":
+        (music / "Other.mp3").write_bytes(b"other")
+    if problem == "symlink":
+        (music / "Link.mp3").symlink_to(music / "Twin.mp3")
+    if problem == "nested":
+        root = music / "Workspace"
+    with pytest.raises(ValueError):
+        attach(root, music, "Laptop", a.port, "wrong" if problem == "token" else a.token)
+    assert not root.exists()
+    assert hub.state()["revision"] == 1
+
+
+def test_attach_does_not_follow_folder_replacement(attached_seed):
+    from libsync.attach import attach
+
+    hub, a, music, workspace = attached_seed
+    attach(workspace, music, "Laptop", a.port, a.token)
+    client = Client(workspace, a.token)
+    preview = client.preview()
+    music.rename(music.with_name("moved"))
+    music.mkdir()
+    with pytest.raises(ValueError, match="directory changed"):
+        client.apply(preview["token"], {})
+    assert not list(music.iterdir())
+    assert hub.state()["revision"] == 1
+
+
+def test_attach_stops_renamed_or_replaced_candidates(attached_seed):
+    from libsync.attach import attach
+
+    hub, a, music, workspace = attached_seed
+    attach(workspace, music, "Laptop", a.port, a.token)
+    client = Client(workspace, a.token)
+    pending = music / "Queue.mp3"
+    renamed = pending.rename(music / "Renamed.mp3")
+    with pytest.raises(ValueError, match="renamed review"):
+        client.preview()
+    renamed.rename(pending)
+    pending.write_bytes(b"changed")
+    state = hub.state()
+    queue = next(t for t in state["tracks"].values() if t["name"] == "Queue.mp3")
+    queue["tags"]["review"] = "approved"
+    hub.commit({**state, "device": "Review"})
+    with pytest.raises(ValueError, match="differs on disk"):
+        client.preview()
+    assert not client.status()["pending"]
+    assert pending.read_bytes() == b"changed"
