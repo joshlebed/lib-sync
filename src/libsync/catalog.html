@@ -47,10 +47,6 @@ section { min-width:0; flex:1; background:var(--panel); display:flex; flex-direc
 .grid.over { background:#1d2028; padding-block:6px; border-block:1px solid var(--line) }
 input[type=checkbox] { accent-color:var(--accent); width:14px; height:14px; margin:0; cursor:pointer }
 .track { cursor:pointer; line-height:16px; font-size:12px; color:#d9dae4 }
-.track:hover { background:#21232d }
-.track[tabindex="0"] { box-shadow:inset 3px 0 var(--accent); background:#242334 }
-.track[aria-selected=true] { background:var(--active) }
-.track:focus-visible { outline-offset:-2px }
 .track b { font-size:13px; font-weight:550; color:var(--ink) }
 .track b,.track small { display:block }
 .track.playing b { color:var(--mint) }
@@ -73,6 +69,22 @@ textarea { resize:vertical }
 #entries { max-height:60vh; overflow:auto }
 #entries p { border-top:1px solid var(--line); padding-top:10px }
 #entries small { display:block }
+#editor { width:min(510px,94vw) }
+#editor #detail { max-height:65px; overflow:auto; margin:4px 0 }
+#modeLabel { display:flex; gap:3px; margin:12px 0 0; padding:3px; background:var(--base); border:0; border-radius:8px }
+#modeLabel label { flex:1; margin:0; padding:5px; text-align:center; cursor:pointer; border-radius:6px; position:relative }
+#modeLabel input { position:absolute; opacity:0; width:1px }
+#modeLabel label:has(:checked),.tagOption[aria-selected=true] { color:var(--accent); background:var(--active) }
+#modeLabel label:has(:focus-visible),.tagOption.candidate { outline:1px solid var(--accent) }
+#tagList { display:flex; flex-wrap:wrap; align-content:flex-start; gap:5px; height:86px; overflow:auto; margin:7px -2px 2px; padding:2px }
+.tagOption { cursor:pointer; font-size:12px; padding:3px 8px; border-radius:6px; background:var(--raised); overflow-wrap:anywhere; max-width:100% }
+.tagOption:hover { box-shadow:inset 0 0 0 1px var(--dim) }
+.tagOption span { color:var(--dim); font-size:11px; margin-left:6px }
+#fields .pair { display:grid; grid-template-columns:1.5fr 1fr; gap:10px }
+#fields .pair label { min-width:0 }
+#editor .line { position:sticky; bottom:-20px; background:var(--panel); padding:10px 0; margin:0 0 -10px }
+#editor input,#editor select { scroll-margin-block:52px }
+
 @media(max-width:860px) {
   aside,.brand h1,#revision, .bar h2 { display:none }
   #view { display:block; max-width:40vw; flex:1 }
@@ -88,7 +100,7 @@ textarea { resize:vertical }
   #view { max-width:unset; min-width:90px }
   #count { font-size:11px }
   #help { display:none }
-  .art button { opacity:.9; background:#090a0c55 }
+
 }
 </style>
 <link rel="stylesheet" href="/tree.css">
@@ -99,6 +111,7 @@ textarea { resize:vertical }
   <button id="back" title="Previous view (Alt + Left)" aria-label="Previous view" disabled>‹</button><button id="forward" title="Next view (Alt + Right)" aria-label="Next view" disabled>›</button>
   <input id="search" type="search" aria-label="Search tracks" placeholder="Search tracks, artists, tags…  /">
   <small id="revision" class="push"></small>
+  <span id="connection" aria-live="polite" title="Checking the library connection">Connecting</span>
   <button id="syncDesk" title="Review laptop changes" hidden>Sync</button>
   <button id="history">History</button><button id="help" aria-label="Keyboard shortcuts">?</button>
 </header>
@@ -132,9 +145,21 @@ textarea { resize:vertical }
 </main>
 <footer>
   <div id="art" class="art"></div>
-  <div id="now" class="clip"><b>Ready to play</b><div class="sub">Enter plays a track · Space pauses</div></div>
-  <audio controls preload="none" aria-label="Player"></audio>
-  <small id="hint" class="push"><kbd>↑</kbd> <kbd>↓</kbd> Browse &nbsp; <kbd>X</kbd> Select &nbsp; <kbd>E</kbd> Edit</small>
+  <button id="now" class="clip" disabled style="text-align:left;background:none;border:none;padding:0"><b>Ready to play</b><div class="sub">Enter plays a track · Space pauses</div></button>
+  <audio preload="none" aria-label="Player"></audio>
+  <div class="line transport">
+    <button id="prev" aria-label="Previous track" title="Previous track · [" disabled><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zm12 0v12L7 10z"/></svg></button>
+    <button id="play" aria-label="Play" title="Play or pause · Space" disabled><svg viewBox="0 0 20 20"><path d="M6 3v14l11-7z"/></svg></button>
+    <button id="next" aria-label="Next track" title="Next track · ]" disabled><svg viewBox="0 0 20 20"><path d="M14 4h2v12h-2zM4 4v12l9-6z"/></svg></button>
+  </div>
+  <div class="line timeline"><output id="elapsed">0:00</output>
+    <input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Seek in track" disabled>
+    <output id="length">0:00</output>
+  </div>
+  <div class="line loudness">
+    <button id="mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2 8h4l5-4v12l-5-4H2z"/><path d="M14 7q3 3 0 6m2-8q5 5 0 10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+    <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Playback volume">
+  </div>
 </footer>
 <dialog id="members" aria-labelledby="memberTitle">
   <h2 id="memberTitle">In playlists</h2>
@@ -154,10 +179,19 @@ textarea { resize:vertical }
     <h2 id="action"></h2>
     <p class="sub" id="detail"></p>
     <div id="fields">
-      <label id="modeLabel">Bulk tags<select id="mode"><option value="add_labels">Add to each track</option><option value="remove_labels">Remove from each track</option><option value="labels">Replace on every track</option></select></label>
-      <label>Tags <small> · comma separated</small><input name="labels" autocomplete="off"></label>
-      <label>Genre<input name="genre" autocomplete="off"></label>
-      <label>Rating<select name="rating"></select></label>
+      <fieldset id="modeLabel" aria-label="Bulk tag operation">
+        <label><input type="radio" name="tagAction" value="add_labels">Add</label>
+        <label><input type="radio" name="tagAction" value="remove_labels">Remove</label>
+        <label><input type="radio" name="tagAction" value="labels">Replace</label>
+      </fieldset>
+      <label><span id="draftLabel">Tags</span> <small> · comma separated</small><input name="labels" autocomplete="off" maxlength="4096"></label>
+      <input id="tagSearch" type="text" role="combobox" aria-label="Find a tag" aria-autocomplete="list" aria-expanded="true" aria-controls="tagList" aria-describedby="tagHint" autocomplete="off" placeholder="Find or create a tag…">
+      <div id="tagList" role="listbox" aria-label="Tags on selected tracks and library suggestions" aria-multiselectable="true"></div>
+      <small id="tagHint"></small>
+      <div class="pair">
+        <label>Genre<input name="genre" autocomplete="off" list="genres"><datalist id="genres"></datalist></label>
+        <label>Rating<select name="rating"></select></label>
+      </div>
       <label>Comments<textarea name="comments" rows="3"></textarea></label>
       <p class="sub">Genre, rating and comments replace the selected values when changed. Original files and Rekordbox stay unchanged.</p>
     </div>
@@ -173,9 +207,11 @@ textarea { resize:vertical }
   <h2 id="keyTitle">Keyboard shortcuts</h2>
   <p><kbd>/</kbd> Search &nbsp; <kbd>↓</kbd> Move to results</p>
   <p><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>Shift</kbd> + arrows Select range</p>
+  <p><kbd>[</kbd> <kbd>]</kbd> Previous / next · <kbd>,</kbd> <kbd>.</kbd> Seek 10 seconds</p>
+  <p><kbd>A</kbd> Approve · <kbd>D</kbd> Dismiss in review queue, with confirmation</p>
   <p><kbd>Space</kbd> Pause or resume · <kbd>Enter</kbd> Play focused &nbsp; <kbd>X</kbd> Toggle selection</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>A</kbd> Select filtered &nbsp; <kbd>Esc</kbd> Clear</p>
-  <p><kbd>E</kbd> Edit marked tracks, or the cursor if none are marked</p>
+  <p><kbd>E</kbd> Edit marked tracks or cursor · <kbd>T</kbd> Find tags</p>
   <p><kbd>⌘ / Ctrl C</kbd> Copy artist and title · <kbd>Shift + click</kbd> Select range</p>
   <p><kbd>Home / End</kbd> First or last · <kbd>PgUp / PgDn</kbd> Jump by a page</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> Save tags</p>
@@ -228,54 +264,239 @@ async function request(path, body) {
 const track = id => catalog.tracks[id];
 const tags = id => track(id).tags;
 const title = id => tags(id).title || track(id).name;
+const helperOrigin='http://127.0.0.1:8788';
+const central=location.protocol==='https:';
+let savedTracks=null;
+function connectionStatus() {
+  const offline=catalog?.offline;
+  const local=savedTracks||location.origin===helperOrigin;
+  $('connection').textContent=offline?'Saved copy':local?'Local audio':'Streaming';
+  $('connection').title=offline?'Read-only snapshot. Reload to reconnect.':local?
+    'Prefer matching files on this Mac. Stream missing files from the hub.':
+    'Using the private hub. Start dj on your Mac and reload to use local audio.';
+  $('connection').dataset.mode=offline?'offline':local?'local':'hub';
+  $('syncDesk').hidden=!local||!!offline;
+}
+function mediaUrl(kind,id) {
+  const path='/'+kind+'/'+encodeURIComponent(id);
+  const item=savedTracks?.[id];
+  return item?.sha256 && item.sha256===track(id)?.sha256 ? helperOrigin+path+'/'+item.sha256 : path;
+}
 function cover(id, box) {
   const image = node('img');
   image.alt = '';
   image.loading = 'lazy';
-  image.onerror = () => image.remove();
-  image.src = '/cover/'+encodeURIComponent(id);
+  image.fetchPriority='low';
+  image.crossOrigin='anonymous';
+  image.onerror=()=>image.remove();
+  const url=mediaUrl('cover',id);
+  if(box.id==='art')image.src=url;
+  else setTimeout(()=>{if(image.isConnected)image.src=url;},75);
   box.replaceChildren(image);
 }
+function transport() {
+  let index=playerId?visible.indexOf(playerId):current;
+  if(playerId && playOrigin?.view===view){
+    const exact=entries.findIndex(e=>e.pos===playOrigin.pos&&e.id===playerId);
+    if(exact>=0)index=exact;
+  }
+  $('play').disabled=!playerId&&!visible.length;
+  $('prev').disabled=index<=0;
+  $('next').disabled=index<0||index>=visible.length-1;
+  return index;
+}
+function stepTrack(delta){
+  const index=transport();
+  if(index<0||!visible[index+delta])return;
+  const next=index+delta;
+  if(!playerId||index===current)move(next,rows.contains(document.activeElement));
+  listen(visible[next],true,next);
+}
+function position() {
+  const duration=Number.isFinite(audio.duration)?audio.duration:0;
+  $('seek').disabled=!duration;
+  $('seek').max=duration||1;
+  $('seek').value=audio.currentTime;
+  $('seek').style.setProperty('--fill',(duration?audio.currentTime/duration*100:0)+'%');
+  $('elapsed').textContent=clockTime(Math.floor(audio.currentTime))||'0:00';
+  $('length').textContent=clockTime(duration||catalog?.tracks[playerId]?.tags.duration)||'0:00';
+  $('seek').setAttribute('aria-valuetext',$('elapsed').textContent+' of '+$('length').textContent);
+}
+$('now').onclick=()=>reveal();
+$('seek').onpointermove=e=>{
+  const rect=e.currentTarget.getBoundingClientRect();
+  if(Number.isFinite(audio.duration))e.currentTarget.title=clockTime(audio.duration*(e.clientX-rect.left)/rect.width);
+};
+$('prev').onclick=()=>stepTrack(-1);
+$('next').onclick=()=>stepTrack(1);
+$('play').onclick=()=>listen(playerId||visible[current]);
+$('seek').oninput=()=>{audio.currentTime=+$('seek').value;position();};
+$('mute').onclick=()=>{audio.muted=!audio.muted;};
+$('volume').oninput=()=>{audio.muted=false;audio.volume=+$('volume').value;};
+audio.onvolumechange=()=>{
+  $('mute').setAttribute('aria-pressed',audio.muted);
+  $('volume').style.setProperty('--fill',(audio.muted?0:audio.volume*100)+'%');
+};
+audio.ontimeupdate=audio.ondurationchange=audio.onemptied=position;
 function playback() {
+  transport();
+  $('play').setAttribute('aria-label',audio.paused?'Play':'Pause');
+  $('play').querySelector('path').setAttribute('d',audio.paused?'M6 3v14l11-7z':'M5 4h4v12H5zm7 0h4v12h-4z');
   $('reveal').hidden = !playerId;
   for (const row of rows.querySelectorAll('.playing')) {
     row.classList.remove('playing');
     row.querySelector('button').textContent = '▶';
   }
-  if (!audio.paused) {
+  if (playerId) {
     for (const row of rows.querySelectorAll('[data-id="'+CSS.escape(playerId)+'"]')) {
       row.classList.add('playing');
-      row.querySelector('button').textContent = 'Ⅱ';
+      row.querySelector('button').textContent = audio.paused?'▶':'Ⅱ';
     }
   }
 }
 audio.onplay = audio.onpause = playback;
-audio.onerror = () => notify('Playback failed. Check the connection and try again.',true);
-function listen(id) {
-  if (playerId === id && !audio.paused) return audio.pause();
-  if (playerId !== id || audio.error) {
+audio.crossOrigin='anonymous';
+audio.onerror=()=>{
+  if(playerId && audio.src.startsWith(helperOrigin+'/play/') && central && !catalog.offline){
+    audio.src='/play/'+encodeURIComponent(playerId);
+    audio.play().catch(()=>notify('Unable to play this track.',true));
+    return;
+  }
+  notify('Playback failed. Check the connection and try again.',true);
+};
+function listen(id,restart=false,index=current) {
+  if(!id||!track(id))return;
+  if (!restart && playerId === id && !audio.paused) return audio.pause();
+  if (restart || playerId !== id || audio.error) {
     playerId = id;
-    playOrigin={view,pos:entries[current]?.pos};
+    playOrigin={view,pos:entries[index]?.pos};
     $('reveal').hidden = false;
-    audio.src = '/play/'+encodeURIComponent(id);
-    cover(id,$('art'));
-    $('now').replaceChildren(node('b','',title(id)),node('div','sub clip',tags(id).artist || track(id).name));
+    audio.src = mediaUrl('play',id);
+    position();transport();cover(id,$('art'));
+    const t=tags(id);
+    const info=[+t.bpm>0?Number(t.bpm).toFixed(1)+' BPM':'',t.key,t.artist||track(id).name].filter(Boolean).join(' · ');
+    $('now').replaceChildren(node('b','clip',title(id)),node('div','sub clip',info));
+    $('now').disabled=false;
+    $('now').title='Show '+title(id)+' · '+info;
   }
   audio.play().catch(e => { if (e.name !== 'AbortError') notify('Unable to play this track.',true); });
+}
+const tagSearch=$('tagSearch'), tagList=$('tagList'), draft=form.elements.labels;
+function tagNames(value) {
+  return value.split(',').map(s=>s.trim()).filter(Boolean);
+}
+function prepareTags(ids) {
+  const vocabulary=new Map(), genres=new Set(), targets=new Set(ids);
+  for(const [id,item] of Object.entries(catalog.tracks)) {
+    if(item.tags.genre)genres.add(item.tags.genre);
+    const seen=new Set();
+    for(const name of tagNames(item.tags.labels||'')) {
+      const key=name.toLowerCase();
+      if(seen.has(key))continue;
+      seen.add(key);
+      if(!vocabulary.has(key))vocabulary.set(key,{key,name,count:0,uses:0});
+      const entry=vocabulary.get(key);
+      entry.uses++;
+      if(targets.has(id))entry.count++;
+    }
+  }
+  $('genres').replaceChildren(...[...genres].sort().map(name=>new Option(name,name)));
+  edit.vocabulary=[...vocabulary.values()].sort((a,b)=>
+    b.count-a.count||b.uses-a.uses||a.name.localeCompare(b.name));
+  tagSearch.value='';
+  setTagMode();
+}
+function setTagMode() {
+  const mode=form.elements.tagAction.value;
+  $('draftLabel').textContent=edit.ids.length===1?'Tags':
+    mode==='labels'?'Replace all tags with':mode==='add_labels'?'Tags to add':'Tags to remove';
+  $('tagHint').textContent=edit.ids.length>1&&mode==='labels'?
+    'Replaces every existing tag on these tracks.':'↑ ↓ Browse · Enter toggles · ⌘ / Ctrl + Enter saves';
+  paintTags();
+}
+function paintTags() {
+  const query=tagSearch.value.trim().toLowerCase();
+  const chosen=new Set(tagNames(draft.value).map(x=>x.toLowerCase()));
+  const remove=form.elements.tagAction.value==='remove_labels';
+  const matches=edit.vocabulary.filter(t=>(!remove||t.count)&&t.key.includes(query));
+  if(query&&!remove&&!query.includes(',')&&!matches.some(t=>t.key===query)) {
+    matches.push({name:tagSearch.value.trim(),key:query,count:0,create:true});
+  }
+  tagList.replaceChildren();
+  tagSearch.removeAttribute('aria-activedescendant');
+  edit.candidate=-1;
+  for(const item of matches) {
+    const active=chosen.has(item.key);
+    const option=node('div','tagOption',(active?'✓ ':'')+(item.create?'Create “'+item.name+'”':item.name));
+    option.id='tagChoice'+tagList.childElementCount;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected',String(active));
+    if(item.count&&edit.ids.length>1)option.append(node('span','',item.count===edit.ids.length?'all':item.count+'/'+edit.ids.length));
+    option.onclick=()=>toggleTag(item);
+    option.item=item;
+    tagList.append(option);
+  }
+  if(!matches.length)tagList.append(node('small','',query?'No matching tags':'No tags yet'));
+  tagList.scrollTop=0;
+  if(query&&matches.length)highlightTag(Math.max(0,matches.findIndex(x=>x.key===query)));
+}
+function highlightTag(index) {
+  const options=tagList.querySelectorAll('[role=option]');
+  if(!options.length)return;
+  options[edit.candidate]?.classList.remove('candidate');
+  edit.candidate=(index+options.length)%options.length;
+  const active=options[edit.candidate];
+  active.classList.add('candidate');
+  tagSearch.setAttribute('aria-activedescendant',active.id);
+  active.scrollIntoView({block:'nearest'});
+}
+function toggleTag(item) {
+  const names=tagNames(draft.value);
+  const rest=names.filter(name=>name.toLowerCase()!==item.key);
+  if(rest.length===names.length)rest.push(item.name);
+  if(item.create)edit.vocabulary.unshift({...item,create:false});
+  draft.value=rest.join(', ');
+  const keep=!tagSearch.value;
+  const index=[...tagList.children].findIndex(o=>o.item===item);
+  tagSearch.value='';
+  paintTags();
+  tagSearch.focus({preventScroll:true});
+  if(keep)highlightTag(index);
+}
+tagSearch.oninput=paintTags;
+draft.oninput=paintTags;
+$('modeLabel').onchange=setTagMode;
+tagSearch.onkeydown=e=>{
+  if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp') {
+    e.preventDefault();
+    highlightTag(edit.candidate<0?(e.key==='ArrowUp'?-1:0):edit.candidate+(e.key==='ArrowUp'?-1:1));
+  } else if(e.key==='Enter') {
+    e.preventDefault();
+    if(edit.candidate>=0)toggleTag(tagList.children[edit.candidate].item);
+  } else if(e.key==='Escape'&&tagSearch.value) {
+    e.preventDefault();tagSearch.value='';paintTags();
+  }
+};
+function openTagPicker() {
+  openEdit();
+  if(editor.open)tagSearch.focus();
 }
 function openEdit(review) {
   if (!catalog || catalog.offline || !visible.length) return;
   const ids = selected.size ? [...selected] : [visible[current]];
   const action = review === 'approved' ? 'Approve' : review ? 'Dismiss' : 'Edit tags for';
   $('action').textContent = action+' '+ids.length+' track'+(ids.length === 1 ? '' : 's');
-  $('detail').textContent = ids.length === 1 ? title(ids[0])+' · '+track(ids[0]).name : 'All selected tracks';
+  $('detail').textContent = ids.length === 1 ? title(ids[0])+' · '+track(ids[0]).name :
+    ids.slice(0,3).map(title).join(' · ')+(ids.length>3?' +'+(ids.length-3)+' more':'');
+  if(!ids.includes(visible[current]))$('detail').textContent+=' · Cursor track excluded.';
   if (review) $('detail').textContent += review === 'approved' ? ' · Add to the library.' : ' · Move to Dismissed. Keep the file.';
   $('fields').hidden = !!review;
   $('save').textContent = review ? action : 'Save tags';
   $('failure').textContent = '';
   edit = {ids,review,initial:{}};
   $('modeLabel').hidden = ids.length===1;
-  $('mode').value = ids.length===1 ? 'labels' : 'add_labels';
+  form.elements.tagAction.value = ids.length===1 ? 'labels' : 'add_labels';
   for (const key of ['labels','genre','rating','comments']) {
     const input = form.elements[key];
     const values = new Set(ids.map(id => tags(id)[key] || ''));
@@ -294,6 +515,7 @@ function openEdit(review) {
     input.value = mixed ? '' : [...values][0];
     edit.initial[key] = input.value;
   }
+  if(!review)prepareTags(ids);
   editor.showModal();
   if (!review) form.elements.labels.focus(); else $('cancel').focus();
 }
@@ -311,11 +533,15 @@ editor.onkeydown = e => {
 form.onsubmit = async e => {
   e.preventDefault();
   if ($('save').disabled) return;
+  if(!edit.review && tagSearch.value.trim()) {
+    $('failure').textContent='Choose a tag with Enter or clear the search before saving.';
+    tagSearch.focus();return;
+  }
   const changes = {};
   if (edit.review) changes.review = edit.review;
   else for (const [key,value] of Object.entries(edit.initial)) {
     const next = form.elements[key].value;
-    if (value !== next) changes[key==='labels' ? $('mode').value : key] = next;
+    if (value !== next) changes[key==='labels' ? form.elements.tagAction.value : key] = next;
   }
   if (!Object.keys(changes).length) { $('failure').textContent = 'Change at least one field.'; return; }
   $('save').disabled = $('cancel').disabled = true;
@@ -336,17 +562,14 @@ form.onsubmit = async e => {
   } catch (error) { $('failure').textContent = error.message; }
   finally { $('save').disabled = $('cancel').disabled = false; }
 };
-if (location.origin==='http://127.0.0.1:8788') {
-  $('syncDesk').hidden=false;
-  $('syncDesk').onclick=()=>window.open('http://127.0.0.1:8789/','_blank','noopener,noreferrer');
-}
+$('syncDesk').onclick=()=>window.open('http://127.0.0.1:8789/','_blank','noopener,noreferrer');
 $('help').onclick = () => $('keys').showModal();
 for (const id of ['keys','log']) $(id).querySelector('button').onclick = () => $(id).close();
 $('history').onclick = async () => {
   $('entries').textContent = 'Loading…';
   $('log').showModal();
   try {
-    const entries = await request('/history');
+    const entries = await request(central&&catalog?.offline?helperOrigin+'/saved-history':'/history');
     $('entries').replaceChildren();
     for (const entry of entries) {
       const line = node('p','',entry.summary);

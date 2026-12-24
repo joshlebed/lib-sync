@@ -2,10 +2,12 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
 import stat
+import tempfile
 import threading
 import webbrowser
 import zlib
@@ -21,7 +23,7 @@ from libsync.client import Client
 from libsync.hub import backup_states
 from libsync.media import TYPES, byte_range, chunks, metadata
 
-SNAPSHOT_ERRORS = (OSError, EOFError, ValueError, RecursionError, zlib.error)
+SNAPSHOT_ERRORS = (OSError, EOFError, ValueError, RecursionError, zlib.error, TypeError, KeyError)
 
 
 class Viewer(BaseHTTPRequestHandler):
@@ -40,9 +42,9 @@ class Viewer(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def local_media(self, kind, uid):
+    def local_media(self, kind, uid, item=None):
         # Only the authenticated catalog or a validated backup can select cached files.
-        track = self.server.tracks.get(uid)
+        track = item or self.server.tracks.get(uid)
         if not track or not re.fullmatch("[0-9a-f]{64}", track["sha256"]):
             return False
         try:
@@ -103,8 +105,51 @@ class Viewer(BaseHTTPRequestHandler):
                     self.wfile.write(chunk)
             return True
 
+    def end_headers(self):
+        if getattr(self, "bridge", False):
+            self.send_header("Access-Control-Allow-Origin", self.server.web_origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, HEAD")
+            self.send_header("Access-Control-Allow-Headers", "Range")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        super().end_headers()
+
+    def bridge_request(self):
+        # The remote page can only read the saved snapshot and exact matching audio.
+        if self.command not in ("GET", "HEAD", "OPTIONS"):
+            self.send_error(403)
+            return
+        media = re.fullmatch(r"/(cover|play)/([a-f0-9-]{36})/([a-f0-9]{64})", self.path)
+        if self.path not in ("/snapshot", "/saved-history") and not media:
+            self.send_error(404)
+            return
+        self.bridge = True
+        if self.command == "OPTIONS":
+            self.send_data(b"")
+            return
+        if self.server.cache is not None:
+            try:
+                saved = local_snapshot(self.server, self.server.cache.parent)
+            except SNAPSHOT_ERRORS:
+                self.send_error(404)
+                return
+            if not media:
+                self.send_data(saved["/catalog" if self.path == "/snapshot" else "/history"])
+                return
+            item = self.server.tracks.get(media[2])
+            if item and item["sha256"] == media[3] and self.local_media(media[1], media[2], item):
+                return
+        self.send_error(404)
+
     def handle_request(self):
         host = f"127.0.0.1:{self.server.server_port}"
+        if (
+            self.server.web_origin
+            and self.headers.get_all("Host") == [host]
+            and self.headers.get_all("Origin") == [self.server.web_origin]
+            and not self.headers.get("Transfer-Encoding")
+        ):
+            return self.bridge_request()
         if (
             self.headers.get_all("Host") != [host]
             or self.headers.get("Origin", "http://" + host) != "http://" + host
@@ -129,7 +174,7 @@ class Viewer(BaseHTTPRequestHandler):
             body = self.rfile.read(int(lengths[0]))
             headers["X-libsync"] = "1"
         elif self.path == "/":
-            page = Path(__file__).with_name("catalog.html").read_bytes()
+            page = saved_shell(self.server)
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header(
@@ -228,15 +273,53 @@ class Viewer(BaseHTTPRequestHandler):
         except requests.RequestException:
             self.send_error(502, "Reconnect the hub tunnel")
 
-    do_GET = do_POST = do_HEAD = handle_request
+    do_GET = do_POST = do_HEAD = do_OPTIONS = handle_request
 
 
-def serve(port, token, local_port=0, *, cache=None):
+def saved_shell(server):
+    cached = server.cache.parent / "ui.html" if server.cache else None
+    if cached and cached.is_file() and not cached.is_symlink():
+        return cached.read_bytes()
+    return Path(__file__).with_name("catalog.html").read_bytes()
+
+
+def refresh_shell(server):
+    """Keep a last-known-good standalone page for offline launches over the SSH tunnel."""
+    if server.cache is None or server.offline is not None:
+        return
+    root = server.cache.parent
+    digest = hashlib.sha256(saved_shell(server)).hexdigest()
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            r = session.get(
+                server.base + "/ui",
+                headers={"Authorization": "Bearer " + server.token, "If-None-Match": f'"{digest}"'},
+                timeout=(3, 20),
+                allow_redirects=False,
+            )
+            if (
+                r.status_code != 200
+                or len(r.content) > 4 * 1024 * 1024
+                or hashlib.sha256(r.content).hexdigest() != r.headers.get("X-Libsync-Release")
+            ):
+                return
+            with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
+                temp.write(r.content)
+                temp.flush()
+                os.fsync(temp.fileno())
+            os.replace(temp.name, root / "ui.html")
+    except (requests.RequestException, OSError):
+        return
+
+
+def serve(port, token, local_port=0, *, cache=None, web_origin=None):
     if not token.strip():
         raise ValueError("Missing token")
     server = ThreadingHTTPServer(("127.0.0.1", local_port), Viewer)
     server.base = f"http://127.0.0.1:{port}"
     server.token = token
+    server.web_origin = web_origin
     server.cache = cache
     server.tracks = {}
     server.offline = None
@@ -258,9 +341,12 @@ def local_snapshot(server, workspace):
             return server.snapshot
         history = []
         sidecar = {}
+        state = None
         for state in backup_states(archive, catalog_out=sidecar):
             if state["revision"]:
                 history.append({k: state[k] for k in ("revision", "at", "summary")})
+        if state is None:
+            raise ValueError("Empty backup")
         data = display_catalog(state, sidecar)
         data["offline"] = True
         snapshot = {
@@ -288,8 +374,17 @@ def main():
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     client = Client(args.workspace, os.environ["LIBSYNC_HUB_TOKEN"])
+    origin = os.environ.get("LIBSYNC_WEB_ORIGIN")
+    if origin and not re.fullmatch(r"https://[a-zA-Z0-9.-]+:[0-9]+", origin):
+        parser.error("Invalid private library URL")
     with (
-        serve(client.read()["port"], client.token, 8788, cache=client.root / "blobs") as server,
+        serve(
+            client.read()["port"],
+            client.token,
+            8788,
+            cache=client.root / "blobs",
+            web_origin=origin,
+        ) as server,
         desk.serve(client, 8789) as sync,
     ):
         if args.offline:
@@ -300,6 +395,9 @@ def main():
             client.token = ""
         threading.Thread(target=sync.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:8788/"
+        if not args.offline and origin:
+            threading.Thread(target=refresh_shell, args=(server,), daemon=True).start()
+            url = origin + "/"
         print(
             f"Library  {url}\nSync     http://127.0.0.1:8789/\nKeep this window open.", flush=True
         )

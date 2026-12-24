@@ -6,7 +6,7 @@ Use a private directory on a mounted volume, mode 0700. Create a writable
 (the private store). Set STORE to the absolute private store path, OWNER
 to the numeric uid:gid, and DB_PASSWORD and LIBSYNC_HUB_TOKEN to separate
 random 32-byte hex secrets. Keep the store outside the checkout. PostgreSQL
-uses the libsync_pg Docker volume. Only the authenticated API is published
+uses the libsync_pg Docker volume. The authenticated API and optional browser gateway bind
 to host loopback. Run one instance per host.
 
 Clone the branch on the host. Set HUB_HOST (SSH alias), HUB_REPO (absolute
@@ -21,6 +21,19 @@ docker compose -p libsync --env-file "$STORE/.env" -f deploy/compose.yaml run --
   hub python -B -m libsync.seed /kit /audio /data
 ```
 
+## Hosted browser
+
+For a private browser address, set HUB_WEB to the Docker host's full Tailscale
+DNS name followed by `:8788` and HUB_OWNER to your exact Tailscale login in
+deploy.local.mk. Run make deploy. The HTTPS address works on your own
+tailnet devices. Open it directly to stream music, browse and edit. Refresh
+to load a new release. The service worker caches only the application page.
+
+Use a trusted single-user host. Tailscale Serve supplies identity to the
+browser gateway on loopback port 8790. Local processes with access to that
+port can impersonate the proxy. Never make it public, use Funnel, expose the
+sync API on 8787, or publish PostgreSQL. The browser has no sync credentials.
+
 ## Laptop
 
 Keep the private client in `~/.local/share/libsync` with mode 0700. Copy
@@ -29,7 +42,14 @@ and pillow in a Python 3.13 venv named venv. Write the SSH alias to host and
 the API secret to token with mode 0600. [Attach](attach.md) the workspace
 as workspace in that directory with local port 18787. Close the setup tunnel.
 Copy deploy/libsync.command into your Applications directory and open it.
-Closing the terminal ends the session. Relaunch after a network change.
+For the hosted UI, put its exact HTTPS origin (including port, no trailing
+slash) in web-origin beside token. Start the launcher, allow local network
+access for that origin if prompted, and refresh the page. Local audio means
+the helper has a saved catalog. Each track uses local media only when its
+digest matches. Streaming works independently of the helper. The launcher
+also refreshes the offline interface over the authenticated tunnel.
+
+Closing the terminal ends the helper session. Relaunch after a network change.
 
 - Port 8788 opens the shared catalog. Open the shortcut guide with ?.
   Select with X or Shift+arrows, edit with E, save with Command+Enter.
@@ -56,10 +76,14 @@ original recovery kit and laptop recovery copies private.
 
 ## Browse and build a track selection
 
-The library opens on the laptop's last saved snapshot while connecting.
+With the helper running, the saved library can appear while connecting.
 Editing becomes available once the hub answers. An explicit sync updates
 the laptop recovery copy. These browser operations never call Spotify.
 
+- **T** opens tag suggestions for the marked tracks or the current track.
+  Use arrows and Enter to choose tags. Review the titles before saving.
+  **M** toggles compatible tracks around the current tempo and key.
+  **[** and **]** step through tracks. Comma and period seek ten seconds.
 - **Command+K** finds a playlist. Type a name, then press Enter to open it.
   Use the arrow keys to navigate the tree. The folder name shows all its
   tracks once. A playlist retains repeated entries and the original order.

@@ -297,3 +297,57 @@ def test_catalog_import_fields_and_tree_match_offline(tmp_path):
         finally:
             web.shutdown()
             api.shutdown()
+
+
+@pytest.mark.skipif(os.getenv("LIBSYNC_BROWSER_TEST") != "1", reason="requires browser")
+def test_bulk_picker_browser(library):
+    """Mark two tracks, browse shared and partial tags, and commit only explicit saves."""
+    from playwright.sync_api import expect, sync_playwright
+
+    hub, url, _ = library
+    state = hub.state()
+    by_title = {item["tags"]["title"]: item["tags"] for item in state["tracks"].values()}
+    by_title["First"].update(labels="warm, deep", genre="House")
+    by_title["Second"].update(labels="warm")
+    hub.commit({**state, "device": "test"})
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel=os.getenv("LIBSYNC_BROWSER_CHANNEL"))
+        page = browser.new_page(viewport={"width": 390, "height": 745})
+        page.set_default_timeout(3500)
+        page.goto(url)
+        page.locator(".track").first.focus()
+        press = page.keyboard.press
+        press("Shift+ArrowDown")
+        press("t")
+        search = page.locator("#tagSearch")
+        draft = page.locator('input[name="labels"]')
+        expect(search).to_be_focused()
+        expect(page.locator("#detail")).to_have_text("First · Second")
+        expect(page.locator("#tagList span")).to_have_text(["all", "1/2"])
+        expect(page.locator("#genres option")).to_have_attribute("value", "House")
+        press("ArrowDown")
+        press("ArrowDown")
+        press("Enter")
+        expect(draft).to_have_value("deep")
+        search.fill("bright")
+        press("Enter")
+        expect(draft).to_have_value("deep, bright")
+        search.fill("bri")
+        press("Control+Enter")
+        expect(page.locator("#failure")).to_contain_text("Choose a tag")
+        assert hub.state()["revision"] == 2
+        press("Escape")
+        expect(search).to_have_value("")
+        press("Control+Enter")
+        expect(page.locator("#revision")).to_have_text("Revision 3")
+        press("e")
+        page.locator("#modeLabel label").filter(has_text="Remove").click()
+        search.fill("war")
+        press("Enter")
+        expect(draft).to_have_value("warm")
+        press("Control+Enter")
+        expect(page.locator("#revision")).to_have_text("Revision 4")
+        saved = {item["tags"]["title"]: item["tags"] for item in hub.state()["tracks"].values()}
+        assert saved["First"]["labels"] == saved["Second"]["labels"] == "deep, bright"
+        assert "labels" not in saved["Pending"]
+        browser.close()

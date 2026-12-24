@@ -1,5 +1,5 @@
 // Keep the search index and all filter choices on this device.
-function libraryFilters({root, search, onChange}) {
+function libraryFilters({root, search, onChange, onExit, onUnmatch}) {
   const toggle = document.getElementById('filterToggle');
   root.innerHTML = `
     <div id="filterPanel" role="group" aria-label="Track filters" hidden>
@@ -141,13 +141,14 @@ function libraryFilters({root, search, onChange}) {
     button.title = button.ariaLabel = 'Remove ' + text;
     button.onclick = () => {
       const index = Array.from(chips.children).indexOf(button);
-      remove();
+      if(remove()===true)return;
       sync();
       (chips.children[index] || chips.lastElementChild || toggle).focus();
     };
     chips.append(button);
   }
 
+  let reference=null;
   function sync(emit = true) {
     tests = parse(search.value);
     lower = min.value === '' ? 0 : min.valueAsNumber;
@@ -170,14 +171,17 @@ function libraryFilters({root, search, onChange}) {
       allowedKeys.add((n % 12 + 1) + letter);
       allowedKeys.add(((n + 10) % 12 + 1) + letter);
     }
-    mode.disabled = selected.size < 2;
+    mode.hidden = mode.disabled = selected.size < 2;
+    if(reference && (reference.min!==min.value || reference.max!==max.value ||
+      reference.key!==key.value || reference.compatible!==compatible.checked))reference=null;
     for (const option of label.options) option.disabled = selected.has(option.value);
     chips.replaceChildren();
-    if (min.value || max.value || invalid) {
+    if(reference) removeChip(reference.caption,()=>onUnmatch(reference));
+    else if (min.value || max.value || invalid) {
       const bounds = !min.value ? '≤ ' + max.value : !max.value ? '≥ ' + min.value : min.value + '–' + max.value;
       removeChip('BPM ' + bounds, () => { min.value = max.value = ''; });
     }
-    if (key.value) removeChip(key.selectedOptions[0].text + (compatible.checked ? ' + compatible' : ''), () => { key.value = ''; });
+    if (!reference && key.value) removeChip(key.selectedOptions[0].text + (compatible.checked ? ' + compatible' : ''), () => { key.value = ''; });
     for (const select of [genre,rating]) {
       if (select.value) removeChip(select.selectedOptions[0].text, () => { select.value = ''; });
     }
@@ -205,6 +209,7 @@ function libraryFilters({root, search, onChange}) {
   }
 
   function reset(emit = true) {
+    reference=null;
     search.value = min.value = max.value = genre.value = key.value = rating.value = label.value = '';
     compatible.checked = false;
     mode.value = 'all';
@@ -214,13 +219,14 @@ function libraryFilters({root, search, onChange}) {
 
   function snapshot() {
     return {
-      search:search.value, min:min.value, max:max.value, key:key.value, compatible:compatible.checked,
+      reference, search:search.value, min:min.value, max:max.value, key:key.value, compatible:compatible.checked,
       genre:genre.value, rating:rating.value, labels:[...selected], mode:mode.value
     };
   }
 
   function restore(state, emit = false) {
     if (!state) return reset(emit);
+    reference=state.reference||null;
     search.value = state.search;
     min.value = state.min;
     max.value = state.max;
@@ -257,7 +263,7 @@ function libraryFilters({root, search, onChange}) {
       e.preventDefault();
       e.stopPropagation();
       expand(false);
-      toggle.focus();
+      if(onExit)onExit();else toggle.focus();
     }
   };
   search.oninput = () => sync();

@@ -52,3 +52,10 @@
 #lists .tree-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #lists small { font-size: 11px; font-weight: 400; margin-left: auto; padding-left: 6px }
 #lists .tree-empty { padding: 5px 8px }
+#lists:has(input[aria-activedescendant]) [role=treeitem][tabindex="0"] {
+  background: var(--active); color: var(--ink);
+  outline: 1px solid var(--accent); outline-offset: -1px;
+}
+#lists:has(input[aria-activedescendant]) [role=treeitem][tabindex="0"]::after {
+  content: '↵'; margin-left: 6px; color: var(--accent); font-size: 13px;
+}

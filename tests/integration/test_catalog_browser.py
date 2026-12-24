@@ -278,3 +278,73 @@ def test_local_snapshot_before_hub():
         expect(page.locator("#count")).to_have_text("1 selected")
         expect(page.locator(".track")).to_be_focused()
         browser.close()
+
+
+@pytest.mark.skipif(os.getenv("LIBSYNC_BROWSER_TEST") != "1", reason="requires browser")
+@pytest.mark.parametrize("helper,online", [(False, True), (True, True), (True, False)])
+def test_hosted_browser(helper, online):
+    """Exercise the hosted release, including local audio routing, without any real media."""
+    from playwright.sync_api import expect, sync_playwright
+
+    from libsync.shell import bundle
+
+    origin = "https://library.invalid"
+    bridge = "http://127.0.0.1:8788"
+    data = dict(
+        revision=5,
+        playlists=[],
+        tracks={
+            name: dict(
+                name=name + ".mp3",
+                sha256=name * 64,
+                tags=dict(title=name.upper(), bpm="120", key="1A"),
+            )
+            for name in "abc"
+        },
+    )
+    errors = []
+
+    def respond(route):
+        url = route.request.url
+        if url == origin + "/":
+            route.fulfill(content_type="text/html", body=bundle()[0])
+        elif url == origin + "/catalog" and online:
+            route.fulfill(json=data)
+        elif url == bridge + "/snapshot" and helper:
+            route.fulfill(
+                json={**data, "offline": True},
+                headers={"Access-Control-Allow-Origin": origin},
+            )
+        else:
+            route.abort()
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=os.getenv("LIBSYNC_BROWSER_CHANNEL"))
+        page = browser.new_page(service_workers="block")
+        page.route("**/*", respond)
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.add_init_script("""HTMLMediaElement.prototype.play=async function(){};""")
+        page.goto(origin)
+        expect(page.locator("#connection")).to_have_text(
+            "Saved copy" if not online else "Local audio" if helper else "Streaming"
+        )
+        expect(page.locator(".track")).to_have_count(3)
+        page.locator(".track").first.focus()
+        page.keyboard.press("Enter")
+        url = bridge + "/play/a/" + "a" * 64 if helper else origin + "/play/a"
+        assert page.evaluate("mediaUrl('play','a')") == (url if helper else "/play/a")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        page.locator("#filterToggle").focus()
+        page.keyboard.press("]")
+        assert page.evaluate("[playerId,current]") == ["b", 2]
+        page.keyboard.press("m")
+        expect(page.locator("#match")).to_have_attribute("aria-pressed", "true")
+        assert page.evaluate("current") == 2
+        page.keyboard.press("m")
+        expect(page.locator("#match")).to_have_attribute("aria-pressed", "false")
+        page.keyboard.press("f")
+        page.keyboard.press("Escape")
+        expect(page.locator(".track").last).to_be_focused()
+        assert not errors
+        browser.close()

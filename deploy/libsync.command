@@ -5,8 +5,12 @@ cd "$HOME/.local/share/libsync"
 export PYTHONPATH="$PWD/src"
 export LIBSYNC_HUB_TOKEN="$(cat token)"
 host="$(cat host)"
+if [[ -f web-origin ]]; then
+    LIBSYNC_WEB_ORIGIN="$(cat web-origin)"
+    export LIBSYNC_WEB_ORIGIN
+fi
 if curl -fsS --max-time 2 http://127.0.0.1:8788/ 2>/dev/null | grep -q 'libsync'; then
-    open http://127.0.0.1:8788/
+    open "${LIBSYNC_WEB_ORIGIN:-http://127.0.0.1:8788}/"
     exit
 fi
 socket="$PWD/forward-$$"

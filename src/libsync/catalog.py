@@ -13,6 +13,7 @@ from pathlib import Path
 
 from libsync.hub import Hub, Problem, _Handler, _unique
 from libsync.media import TYPES, metadata
+from libsync.shell import bundle
 
 # Keep source paths, mapping notes and analysis data out of the browser response.
 ATTRIBUTES = {
@@ -193,6 +194,30 @@ class Catalog(_Handler):
             self.headers.get("Authorization", "").encode(), self.server.authorization
         ):
             raise Problem(401, "Authentication required")
+        if self.path == "/ui" and self.command == "GET":
+            self._shell()
+            return
+        if not self._browser_route():
+            super()._dispatch()
+
+    def _shell(self):
+        body, version = bundle()
+        extra = {
+            "X-Libsync-Release": version,
+            "ETag": f'"{version}"',
+            "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:8788; img-src 'self' data: http://127.0.0.1:8788; media-src 'self' http://127.0.0.1:8788; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+        }
+        if self.headers.get("If-None-Match") == extra["ETag"]:
+            self._headers(304, 0, "text/html", extra)
+            return
+        if "gzip" in self.headers.get("Accept-Encoding", ""):
+            body = gzip.compress(body, compresslevel=4)
+            extra["Content-Encoding"] = "gzip"
+        self._bytes(body, "text/html; charset=utf-8", extra)
+
+    def _browser_route(self):
         if self.path == "/edit" and self.command == "POST":
             size = self._length()
             if size > 1024 * 1024 or self.headers.get("X-libsync") != "1":
@@ -200,15 +225,18 @@ class Catalog(_Handler):
             self._json(
                 edit(self.server.hub, json.loads(self.rfile.read(size), object_pairs_hook=_unique))
             )
-            return
+            return True
         if self.command in {"GET", "HEAD"}:
+            if self.path == "/history":
+                self._json(self.server.hub.history())
+                return True
             if self.path == "/catalog":
                 _, _, data, zipped = self._index()
                 if "gzip" in self.headers.get("Accept-Encoding", ""):
                     self._bytes(zipped, "application/json", {"Content-Encoding": "gzip"})
                 else:
                     self._bytes(data, "application/json")
-                return
+                return True
             if m := re.fullmatch(r"/(cover|play)/([a-f0-9-]{36})", self.path):
                 track = self._index()[1].get(m[2])
                 if not track:
@@ -223,8 +251,8 @@ class Catalog(_Handler):
                     self._bytes(data, "image/jpeg")
                 else:
                     self._headers(204, 0, "image/jpeg")
-                return
-        super()._dispatch()
+                return True
+        return False
 
 
 def serve(hub, token, address=("127.0.0.1", 0)):
@@ -238,10 +266,53 @@ def serve(hub, token, address=("127.0.0.1", 0)):
     return server
 
 
+class Browser(Catalog):
+    """Only the dedicated tailnet reverse proxy supplies authenticated identity."""
+
+    def _dispatch(self):
+        if (
+            self.headers.get_all("Host") != [self.server.host]
+            or self.headers.get_all("Tailscale-User-Login") != [self.server.owner]
+            or self.headers.get("Transfer-Encoding")
+        ):
+            raise Problem(403, "Private library")
+        origin = "https://" + self.server.host
+        if self.headers.get("Origin", origin) != origin or (
+            self.command == "POST" and self.headers.get_all("Origin") != [origin]
+        ):
+            raise Problem(403, "Use the library origin")
+        if self.command in ("GET", "HEAD"):
+            if self.path == "/":
+                self._shell()
+                return
+            if self.path == "/worker.js":
+                self._bytes(Path(__file__).with_name("worker.js").read_bytes(), "text/javascript")
+                return
+        if not self._browser_route():
+            raise Problem(404, "Unknown endpoint")
+
+
+def browser_server(hub, host, owner, address=("127.0.0.1", 0)):
+    if not host.strip() or not owner.strip():
+        raise ValueError("Configure a trusted browser origin and owner")
+    bundle()
+    server = ThreadingHTTPServer(address, Browser)
+    server.hub = hub
+    server.host = host
+    server.owner = owner
+    server.index = None
+    server.index_lock = threading.Lock()
+    return server
+
+
 if __name__ == "__main__":
-    with serve(
-        Hub(Path("/data"), os.environ["LIBSYNC_DSN"]),
-        os.environ["LIBSYNC_HUB_TOKEN"],
-        ("0.0.0.0", 8787),
-    ) as api:
-        api.serve_forever()
+    hub = Hub(Path("/data"), os.environ["LIBSYNC_DSN"])
+    with serve(hub, os.environ["LIBSYNC_HUB_TOKEN"], ("0.0.0.0", 8787)) as api:
+        if host := os.getenv("LIBSYNC_WEB_HOST"):
+            with browser_server(
+                hub, host, os.environ["LIBSYNC_WEB_OWNER"], ("0.0.0.0", 8790)
+            ) as site:
+                threading.Thread(target=site.serve_forever, daemon=True).start()
+                api.serve_forever()
+        else:
+            api.serve_forever()

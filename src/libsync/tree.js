@@ -45,24 +45,25 @@ function playlistTree({root, groups, select, enter}) {
     <div class="tree-heading">
       <span>Playlists</span>
       <button type="button" aria-label="Expand all folders" title="Expand all folders">
-        <svg viewBox="0 0 16 16"><path d="m4 6 4-4 4 4M4 10l4 4 4-4"/></svg>
+        <svg viewBox="0 0 16 16"><path d="M5 2h9v9M2 5h9v9H2ZM4.5 9.5h4m-2-2v4"/></svg>
       </button>
       <button type="button" aria-label="Collapse all folders" title="Collapse all folders">
-        <svg viewBox="0 0 16 16"><path d="m4 2 4 4 4-4M4 14l4-4 4 4"/></svg>
+        <svg viewBox="0 0 16 16"><path d="M5 2h9v9M2 5h9v9H2ZM4.5 9.5h4"/></svg>
       </button>
     </div>
     <div class="tree-search">
       <svg viewBox="0 0 16 16"><circle cx="6.7" cy="6.7" r="4.6"/><path d="m10.2 10.2 3.8 3.8"/></svg>
-      <input type="search" placeholder="Find playlist" aria-label="Find playlist" autocomplete="off" spellcheck="false">
+      <input type="search" role="combobox" aria-autocomplete="list" aria-haspopup="tree"
+        aria-controls="playlistTree" aria-expanded="true" placeholder="Find playlist" aria-label="Find playlist" autocomplete="off" spellcheck="false">
     </div>
-    <div role="tree" aria-label="Playlists"></div>
+    <div id="playlistTree" role="tree" aria-label="Playlists"></div>
     <div class="tree-empty" role="status" hidden></div>`;
   const [show, hide] = root.querySelectorAll('button');
   const input = root.querySelector('input');
   const tree = root.querySelector('[role=tree]');
   const empty = root.querySelector('[role=status]');
   const closedBySearch = new Set();
-  let active, cursor, visible = [], query = '', type = '', typedAt = 0;
+  let active, cursor, visible = [], candidates = [], query = '', type = '', typedAt = 0;
   const isOpen = item => query ? !closedBySearch.has(item.index) : expanded.has(item.index);
   function reveal(item) {
     for (let parent = item?.parent; parent; parent = parent.parent) {
@@ -78,6 +79,7 @@ function playlistTree({root, groups, select, enter}) {
     row.setAttribute('aria-label', item.label);
     row.setAttribute('aria-description', item.count + (item.count === 1 ? ' track' : ' tracks'));
     row.dataset.index = item.index;
+    row.id = 'playlist-' + item.index;
     row.style.setProperty('--depth', item.depth);
     row.title = item.parts.join(' / ');
     const branch = item.children.length > 0;
@@ -98,11 +100,22 @@ function playlistTree({root, groups, select, enter}) {
     row.onkeydown = event => navigate(event, item);
   }
 
-  function focusItem(item) {
-    if (!item) return;
+  function highlight() {
+    if (document.activeElement === input && cursor) {
+      input.setAttribute('aria-activedescendant', cursor.row.id);
+      cursor.row.scrollIntoView({block:'nearest'});
+    } else input.removeAttribute('aria-activedescendant');
+  }
+  input.onfocus = input.onblur = highlight;
+  function setCursor(item) {
     if (cursor) cursor.row.tabIndex = -1;
     cursor = item;
-    item.row.tabIndex = 0;
+    if (cursor) cursor.row.tabIndex = 0;
+    highlight();
+  }
+  function focusItem(item) {
+    if (!item) return;
+    setCursor(item);
     item.row.focus({preventScroll:true});
     item.row.scrollIntoView({block:'nearest'});
   }
@@ -110,10 +123,11 @@ function playlistTree({root, groups, select, enter}) {
     const restoreFocus = tree.contains(document.activeElement);
     const scroll = tree.scrollTop;
     const terms = query.split(/\s+/);
-    const matches = new Set();
+    const matches = new Set(), direct = new Set();
     if (query) {
       for (const item of items.values()) {
         if (!terms.every(term => item.text.includes(term))) continue;
+        direct.add(item);
         for (let p = item; p; p = p.parent) matches.add(p);
       }
     }
@@ -138,8 +152,8 @@ function playlistTree({root, groups, select, enter}) {
     tree.replaceChildren(fragment);
     tree.scrollTop = scroll;
     while (cursor && !visible.includes(cursor)) cursor = cursor.parent;
-    cursor ||= visible[0];
-    if (cursor) cursor.row.tabIndex = 0;
+    candidates = query ? visible.filter(item => direct.has(item)) : visible;
+    setCursor(cursor || candidates[0] || visible[0]);
     if (restoreFocus && cursor) focusItem(cursor);
     empty.hidden = !!visible.length;
     empty.textContent = query ? 'No matching playlists' : 'No playlists';
@@ -180,21 +194,24 @@ function playlistTree({root, groups, select, enter}) {
     if (item.children.length && !isOpen(item)) toggle(item);
     select(item.index);
   }
+  function commitChoice(item) {
+    if (input.value) {
+      input.value = query = '';
+      closedBySearch.clear();
+      reveal(item);
+      save();
+      render();
+    }
+    focusItem(item);
+    choose(item);
+    enter();
+  }
   function search() {
     query = fold(input.value.trim());
     closedBySearch.clear();
     cursor = query ? null : active;
     render();
-    if (query) {
-      const terms = query.split(/\s+/);
-      const first = visible.find(item => terms.every(term => item.text.includes(term)));
-      if (first) {
-        cursor.row.tabIndex = -1;
-        cursor = first;
-        cursor.row.tabIndex = 0;
-      }
-      tree.scrollTop = 0;
-    } else cursor?.row.scrollIntoView({block:'nearest'});
+    if (!cursor) tree.scrollTop = 0;
   }
   input.oninput = search;
   input.onkeydown = event => {
@@ -203,13 +220,12 @@ function playlistTree({root, groups, select, enter}) {
       input.value = '';
       search();
       focusItem(cursor);
-    } else if (event.key === 'ArrowDown') focusItem(cursor);
-    else if (event.key === 'ArrowUp') focusItem(visible.at(-1));
-    else if (event.key === 'Enter' && cursor) {
-      focusItem(cursor);
-      choose(cursor);
-      enter();
-    } else return;
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const i = candidates.indexOf(cursor);
+      const next = event.key === 'ArrowDown' ? i + 1 : i < 0 ? candidates.length - 1 : i - 1;
+      if (candidates[next]) setCursor(candidates[next]);
+    } else if (event.key === 'Enter' && cursor) commitChoice(cursor);
+    else return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -234,10 +250,7 @@ function playlistTree({root, groups, select, enter}) {
         else focusItem(item.parent);
         break;
       case ' ': choose(item); break;
-      case 'Enter':
-        choose(item);
-        enter();
-        break;
+      case 'Enter': commitChoice(item); break;
       case 'Escape':
         if (!query) return;
         input.value = '';

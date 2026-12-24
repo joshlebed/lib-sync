@@ -29,13 +29,15 @@ services:
     environment:
       LIBSYNC_DSN: postgresql://postgres:${DB_PASSWORD:?}@db/libsync
       LIBSYNC_HUB_TOKEN: ${LIBSYNC_HUB_TOKEN:?}
+      LIBSYNC_WEB_HOST: ${LIBSYNC_WEB_HOST:-}
+      LIBSYNC_WEB_OWNER: ${LIBSYNC_WEB_OWNER:-}
     volumes:
       - type: bind
         source: ${STORE:?}/data
         target: /data
         bind:
           create_host_path: false
-    ports: ["127.0.0.1:8787:8787"]
+    ports: ["127.0.0.1:8787:8787","127.0.0.1:8790:8790"]
     networks: [private, ingress]
 volumes:
   pg:
