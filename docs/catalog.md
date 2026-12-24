@@ -34,7 +34,7 @@ Closing the terminal ends the session. Relaunch after a network change.
 - Port 8788 opens the shared catalog. Open the shortcut guide with ?.
   Select with X or Shift+arrows, edit with E, save with Command+Enter.
   The original slash-separated Rekordbox comment tags appear as labels.
-  Bulk label edits default to adding unique values. Choose Remove or
+  Bulk tag edits default to adding unique values. Choose Remove or
   Replace to change that behavior. Other edited fields replace the value
   for the whole selection. Saving creates a shared revision immediately.
   Approving or dismissing candidates leaves music files intact.
@@ -80,7 +80,7 @@ the laptop recovery copy. These browser operations never call Spotify.
   locally in the browser.
 - **Enter** plays the focused track. **Space** pauses or resumes playback.
   **J** reveals the current track. **Command+A** selects the filtered set.
-  Repeated tracks share a single edit. Changing filters clears the marks.
+  Repeated tracks share a single edit. Filtering keeps only marks still visible.
 
 After updating a laptop, restart the launcher to load the new gateway.
 Deploy all catalog JS and CSS assets alongside the HTML and Python modules.

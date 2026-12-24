@@ -95,3 +95,6 @@ aside #views button { font-size:12px; padding:5px 9px }
 #statusbar button { white-space:nowrap }
 
 .grid .mark { padding:0; display:grid; place-items:center }
+.track .mark { height:100%; cursor:pointer }
+.track[aria-selected=true],#rows:not(:focus-within) .track[aria-selected=true] { background:#403a64 }
+.track[aria-selected=true] .col-labels { color:#e5ddff }

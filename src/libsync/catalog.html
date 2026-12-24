@@ -154,8 +154,8 @@ textarea { resize:vertical }
     <h2 id="action"></h2>
     <p class="sub" id="detail"></p>
     <div id="fields">
-      <label id="modeLabel">Bulk labels<select id="mode"><option value="add_labels">Add to each track</option><option value="remove_labels">Remove from each track</option><option value="labels">Replace on every track</option></select></label>
-      <label>Labels <small> · comma separated</small><input name="labels" autocomplete="off"></label>
+      <label id="modeLabel">Bulk tags<select id="mode"><option value="add_labels">Add to each track</option><option value="remove_labels">Remove from each track</option><option value="labels">Replace on every track</option></select></label>
+      <label>Tags <small> · comma separated</small><input name="labels" autocomplete="off"></label>
       <label>Genre<input name="genre" autocomplete="off"></label>
       <label>Rating<select name="rating"></select></label>
       <label>Comments<textarea name="comments" rows="3"></textarea></label>
@@ -175,7 +175,9 @@ textarea { resize:vertical }
   <p><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>Shift</kbd> + arrows Select range</p>
   <p><kbd>Space</kbd> Pause or resume · <kbd>Enter</kbd> Play focused &nbsp; <kbd>X</kbd> Toggle selection</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>A</kbd> Select filtered &nbsp; <kbd>Esc</kbd> Clear</p>
-  <p><kbd>E</kbd> Edit selected or focused track</p>
+  <p><kbd>E</kbd> Edit marked tracks, or the cursor if none are marked</p>
+  <p><kbd>⌘ / Ctrl C</kbd> Copy artist and title · <kbd>Shift + click</kbd> Select range</p>
+  <p><kbd>Home / End</kbd> First or last · <kbd>PgUp / PgDn</kbd> Jump by a page</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd> Save tags</p>
   <p><kbd>P</kbd> Find the focused track in other playlists</p>
   <p><kbd>M</kbd> Match focused track within ±3% BPM and compatible keys</p>
@@ -253,6 +255,7 @@ function listen(id) {
   if (playerId === id && !audio.paused) return audio.pause();
   if (playerId !== id || audio.error) {
     playerId = id;
+    playOrigin={view,pos:entries[current]?.pos};
     $('reveal').hidden = false;
     audio.src = '/play/'+encodeURIComponent(id);
     cover(id,$('art'));

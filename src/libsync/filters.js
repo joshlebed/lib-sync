@@ -22,8 +22,8 @@ function libraryFilters({root, search, onChange}) {
       </select>
       <select id="genreFilter" aria-label="Genre"></select>
       <div class="filterPair">
-        <select id="labelFilter" aria-label="Add label filter"></select>
-        <select id="labelMode" aria-label="Match labels" disabled>
+        <select id="labelFilter" aria-label="Add tag filter"></select>
+        <select id="labelMode" aria-label="Match tags" disabled>
           <option value="all">All</option><option value="any">Any</option>
         </select>
       </div>
@@ -43,7 +43,7 @@ function libraryFilters({root, search, onChange}) {
   const sort = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
   const fold = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
   const numbers = new Set(['rating','year','bpm','plays','duration','bitrate']);
-  const aliases = new Map([['tag','labels'],['label','labels'],['tags','labels'],
+  const aliases = new Map([['tag','labels'],['label','recordlabel'],['tags','labels'],
     ['file','filename'],['comment','comments'],['name','title'],['date','added'],['publisher','recordlabel']]);
   const fields = new Set(['title','artist','album','key','genre','labels','comments','filename','added','remixer','composer','kind','mix','recordlabel',...numbers]);
   let tests = [], allowedKeys = new Set(), lower, upper, invalid = false;
@@ -51,6 +51,14 @@ function libraryFilters({root, search, onChange}) {
   let useBpm, genreValue, stars, anyLabel;
 
   function textTest(field, value) {
+    if(field==='duration')value=value.replace(/(\d+):([0-5]\d)/g,(_,m,s)=>String(+m*60 + +s));
+    if(field==='added'){
+      const date=/^(>=|<=|>|<)(\d{4}(?:-\d{2}){0,2})$/.exec(value);
+      if(date)return row=>{
+        const day=row.added.slice(0,date[2].length);
+        return !!day && ({'>':day>date[2],'<':day<date[2],'>=':day>=date[2],'<=':day<=date[2]})[date[1]];
+      };
+    }
     if (numbers.has(field)) {
       const range = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(value);
       if (range) return row => row[field] !== '' && +row[field] >= +range[1] && +row[field] <= +range[2];
@@ -106,6 +114,7 @@ function libraryFilters({root, search, onChange}) {
       // edit, searching them would resurrect removed tags in the results.
       if (/^\/\*[^*]*\*\/$/.test(row.comments) && source.labels != null) row.comments = '';
       row.rating ||= '0';
+      if (+row.bpm>0) row.bpm=(+row.bpm).toFixed(1);
       row.tags = new Set();
       for (const text of (source.labels || '').split(',')) {
         const value = fold(text);
@@ -116,12 +125,12 @@ function libraryFilters({root, search, onChange}) {
       }
       if (row.genre) genres.set(row.genre,source.genre.trim());
       if (row.key) keys.set(row.key,source.key.trim());
-      row.all = [...fields].map(field => row[field]).join('\n');
+      row.all = [...fields].filter(f=>!numbers.has(f)||f==='bpm'||f==='year').map(field => row[field]).join('\n');
       index.set(id,row);
     }
     options(key,'Any key',keys);
     options(genre,'Any genre',genres);
-    options(label,'Add label…',labels);
+    options(label,'Add tag…',labels);
     sync(false);
   }
 
@@ -174,6 +183,7 @@ function libraryFilters({root, search, onChange}) {
     }
     for (const value of selected) removeChip(labels.get(value) || value, () => selected.delete(value));
     const count = chips.childElementCount;
+    if(search.value.trim())removeChip(search.value.trim(),()=>{search.value='';});
     toggle.dataset.count = count || '';
     summary.hidden = !count && !search.value.trim();
     if (emit) onChange();

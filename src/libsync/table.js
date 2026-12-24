@@ -5,13 +5,14 @@ const columns = {
   position:['#',44],title:['Title',232],artist:['Artist',153],bpm:['BPM',68],key:['Key',60],
   duration:['Time',64],rating:['Rating',88],labels:['Tags',169],genre:['Genre',125],
   added:['Date added',108],plays:['Plays',61],album:['Album',170],comments:['Comments',210],
-  year:['Year',65],label:['Label',145],mix:['Mix',120],remixer:['Remixer',145],
+  year:['Year',65],label:['Record label',145],mix:['Mix',120],remixer:['Remixer',145],
   composer:['Composer',135],bitrate:['kbps',63],sampleRate:['Hz',72],trackNumber:['Track no.',90],
   kind:['Format',110],filename:['Filename',260]
 };
 const numeric = new Set(['position','bpm','duration','rating','plays','year','bitrate','sampleRate','trackNumber']);
 const collator = new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 const defaults = () => ({order:Object.keys(columns),show:Object.keys(columns).slice(0,9),width:{},height:28,sidebar:245});
+let uniqueVisible=0,playOrigin=null,followCursor=false;
 let layout = defaults(), tree, filters, entries=[], sorting=[], pageStart=-1, pendingFrame=0;
 let navigating=false, past=[], future=[], restoring=false, rangeBase=null, beforeFilter=null;
 const positions=new Map(), sorts=new Map();
@@ -27,7 +28,8 @@ function readLayout() {
     layout={order,show:order.filter(k=>x.show.includes(k)),height:x.height,width:x.width,sidebar:x.sidebar};
   } catch {}
 }
-const mobile=()=>matchMedia('(max-width:650px)').matches;
+const narrowScreen=matchMedia('(max-width:650px)');
+const mobile=()=>narrowScreen.matches;
 const shown=()=>mobile()?['title','bpm','key']:layout.order.filter(k=>layout.show.includes(k));
 const minimum=k=>k==='title'?120:Math.min(columns[k][1],70);
 function sizeTable() {
@@ -169,17 +171,17 @@ function makeRow({id,pos},i) {
     }
     row.append(cell);
   }
-  row.onfocus=()=>{if(current!==i) {current=anchor=i; paint();}};
+  row.onfocus=()=>{followCursor=true; if(current!==i) {current=anchor=i; paint();}};
   row.onmousedown=e=>{if(e.button===0)e.preventDefault();};
   row.onclick=e=>{
     const from=anchor;
     move(i);
     if(e.target.closest('button')) {if(e.detail<2) listen(id);}
     else if(e.shiftKey) {anchor=from;range();}
-    else if(e.target===check||e.metaKey||e.ctrlKey) toggle(id);
-    else {anchor=current; selectAll(false);}
+    else if(e.target.closest('.mark')||e.metaKey||e.ctrlKey) toggle(id);
+    else {anchor=current; rangeBase=null;}
   };
-  row.ondblclick=e=>{if(!e.target.closest('button,input'))listen(id);};
+  row.ondblclick=e=>{if(!e.target.closest('button,.mark'))listen(id);};
   return row;
 }
 function paint() {
@@ -222,7 +224,7 @@ function updateActions() {
   $('inLists').disabled=!visible.length;
   $('match').disabled=!visible.length||!(+tags(visible[current]).bpm>0);
   $('count').textContent=count?count+' selected':visible.length.toLocaleString()+' tracks';
-  $('all').checked=!!count&&count===new Set(visible).size;
+  $('all').checked=!!count&&count===uniqueVisible;
   $('all').indeterminate=!!count&&!$('all').checked;
   $('all').disabled=$('edit').disabled=!visible.length;
   $('approve').hidden=$('dismiss').hidden=view!==1||!visible.length;
@@ -265,13 +267,15 @@ function render(mode='filter') {
   entries=source.map((id,pos)=>({id,pos})).filter(item=>filters.matches(item.id));
   if(sorting.length)entries.sort(compare);
   visible=entries.map(e=>e.id);
+  uniqueVisible=new Set(visible).size;
   rangeBase=null;
-  if(mode==='refresh'||mode==='edit') {
+  if(mode==='refresh'||mode==='edit'||mode==='filter') {
     const remaining=new Set(visible);
     for(const id of selected) if(!remaining.has(id)) selected.delete(id);
   }else if(mode!=='sort'&&mode!=='layout') selected.clear();
   const prior=positions.get(view);
   current=0;
+  if(mode==='view'||mode==='filter')followCursor=false;
   if(mode==='filter' && filters.active() && !beforeFilter)beforeFilter=previous;
   if(mode==='filter' && !filters.active() && beforeFilter) {
     current=Math.max(0,entries.findIndex(e=>e.id===beforeFilter.id&&e.pos===beforeFilter.pos));
@@ -283,6 +287,7 @@ function render(mode='filter') {
     if(current<0) current=visible.indexOf(previous.id);
     if(current<0) current=Math.min(old,Math.max(0,visible.length-1));
   }
+  if(mode==='sort' && !followCursor && !selected.size)current=0;
   anchor=mode==='sort'&&prevAnchor?entries.findIndex(e=>e.pos===prevAnchor.pos):current;
   if(anchor<0)anchor=current;
   $('scroll').setAttribute('aria-rowcount',entries.length+1);
@@ -350,6 +355,7 @@ function navigate(from,to) {
 }
 function rebuild(initial,refresh=false) {
   const hadFocus=rows.contains(document.activeElement);
+  const oldGroups=groups;
   $('revision').textContent='Revision '+catalog.revision;
   groups=collections.map(path=>({path,parts:[path],ids:[]}));
   for(const [id,t] of Object.entries(catalog.tracks)) {
@@ -374,6 +380,23 @@ function rebuild(initial,refresh=false) {
     }
   }
   for(const f of folders.values())groups.push({...f,ids:[...f.ids]});
+  // A re-import can move a playlist even if its tracks did not change.
+  if(refresh && oldGroups) {
+    const key=g=>JSON.stringify([!!g.folder,g.parts]);
+    const previous=oldGroups.map(key), next=groups.map(key);
+    if(previous.length!==next.length||previous.some((k,i)=>k!==next[i])) {
+      const remap=i=>i<3?i:next.indexOf(previous[i],3);
+      for(const store of [sorts,positions]) {
+        const saved=[...store];store.clear();
+        for(const [i,value] of saved)if(remap(i)>=0)store.set(remap(i),value);
+      }
+      past=past.map(remap).filter(i=>i>=0);
+      future=future.map(remap).filter(i=>i>=0);
+      if(playOrigin)playOrigin.view=remap(playOrigin.view);
+      view=remap(view);
+      if(view<0){view=0;selected.clear();filters.reset(false);}
+    }
+  }
   $('views').replaceChildren();
   $('view').replaceChildren();
   groups.forEach((group,i)=>{
@@ -415,9 +438,13 @@ function memberships() {
 }
 function reveal() {
   if(!playerId)return;
-  if(!groups[view].ids.includes(playerId))choose(groups.findIndex(g=>g.ids.includes(playerId)));
+  const origin=playOrigin && groups[playOrigin.view]?.ids[playOrigin.pos]===playerId
+    ?playOrigin.view:groups.findIndex(g=>g.ids.includes(playerId));
+  if(origin<0){notify('The playing track is no longer in this library.',true);return;}
+  if(view!==origin)choose(origin);
   if(!visible.includes(playerId))filters.reset();
-  if(visible.includes(playerId))move(visible.indexOf(playerId));
+  const i=entries.findIndex(e=>e.pos===playOrigin?.pos&&e.id===playerId);
+  move(i<0?visible.indexOf(playerId):i);
 }
 function configure() {
   $('density').value=layout.height;
@@ -508,7 +535,7 @@ function wireControls() {
     if(!pendingFrame) pendingFrame=requestAnimationFrame(()=>{pendingFrame=0;windowRows();});
   };
   new ResizeObserver(()=>{pageStart=-1;windowRows();}).observe($('scroll'));
-  matchMedia('(max-width:650px)').onchange=relayout;
+  narrowScreen.onchange=relayout;
   search.onkeydown=e=>{
     if(['ArrowDown','Enter'].includes(e.key)){e.preventDefault();move(0);}
     if(e.key==='Escape'){e.preventDefault();if(search.value){search.value='';search.dispatchEvent(new Event('input'));}else move(current);}
@@ -516,6 +543,11 @@ function wireControls() {
   rows.onkeydown=e=>{
     const key=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&key==='a')selectAll(true);
+    else if((e.ctrlKey||e.metaKey)&&key==='c'){
+      const ids=selected.size?[...new Set(visible.filter(id=>selected.has(id)))]:[visible[current]];
+      const text=ids.map(id=>[tags(id).artist,title(id)].filter(Boolean).join(' – ')).join('\n');
+      navigator.clipboard?.writeText(text).then(()=>notify('Copied '+ids.length+' tracks')).catch(()=>notify('Clipboard unavailable.',true));
+    }
     else if(e.ctrlKey||e.metaKey||e.altKey)return;
     else if(key==='arrowleft'&&!matchMedia('(max-width:860px)').matches)tree.focus();
     else if(['arrowdown','arrowup','home','end','pageup','pagedown'].includes(key)){
@@ -539,7 +571,7 @@ function wireControls() {
       if(matchMedia('(max-width:860px)').matches)$('view').focus();else tree.find();
       return;
     }
-    if(['INPUT','SELECT','TEXTAREA','AUDIO'].includes(e.target.tagName))return;
+    if(e.target.matches('input:not([type=checkbox]),select,textarea,audio'))return;
     if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();if(key==='arrowleft')navigate(past,future);else navigate(future,past);return;
     }

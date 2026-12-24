@@ -122,7 +122,7 @@ def test_table_workflow():
     tracks = {str(n): {"name": f"demo{n}.mp3", "tags": {"title": f"Song {n}"}} for n in range(500)}
     for i, (artist, bpm, key, labels) in enumerate(
         [
-            ("Kölsch", "99", "12A", "deep, vocal"),
+            ("Kölsch", "98.96", "12A", "deep, vocal"),
             ("Ada", "101", "1A", "deep"),
             ("Dana", "100", "11A", "deep, late"),
             ("Ada", "", "2A", "vocal"),
@@ -185,6 +185,11 @@ def test_table_workflow():
         def ids():
             return rows.evaluate_all("rs=>rs.map(r=>r.dataset.id)")
 
+        rows.first.locator(".mark").click(position={"x": 2, "y": 2})
+        expect(page.locator("#count")).to_have_text("2 selected")
+        rows.first.locator(".col-title b").click()
+        expect(page.locator("#count")).to_have_text("2 selected")
+        rows.first.locator(".mark").click(position={"x": 2, "y": 2})
         bpm = page.locator('[data-sort="bpm"]')
         bpm.click()
         assert ids() == ["0", "2", "2", "1", "3"]
@@ -193,7 +198,7 @@ def test_table_workflow():
         assert ids() == ["1", "2", "2", "0", "3"]
         bpm.click()
         assert ids() == ["1", "2", "0", "2", "3"]
-        page.locator("#search").fill('artist:"kolsch" bpm:98-100 -tag:techno')
+        page.locator("#search").fill('artist:"kolsch" bpm:99 -tag:techno')
         expect(rows).to_have_count(1)
         assert ids() == ["0"]
         page.locator("#clearFilters").click()
@@ -210,6 +215,7 @@ def test_table_workflow():
         page.locator("#all").check()
         expect(page.locator("#count")).to_have_text("1 selected")
         page.locator("#clearFilters").click()
+        expect(page.locator("#count")).to_have_text("1 selected")
         page.locator("#lists input[type=search]").fill("")
         page.locator('#lists [data-index="4"]').click()
         expect(rows).to_have_count(4)

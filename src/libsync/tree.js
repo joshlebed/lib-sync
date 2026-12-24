@@ -25,15 +25,20 @@ function playlistTree({root, groups, select, enter}) {
   }
   for (const item of items.values()) place(item);
 
-  // Remember only positions in the imported tree, never names or searches.
-  const storageKey = 'libsync.tree.expanded.v1';
+  // Store opaque folder keys so insertions do not shift expansion to unrelated branches.
+  function folderKey(item) {
+    let h=2166136261;
+    for(const c of JSON.stringify(item.parts))h=Math.imul(h^c.codePointAt(0),16777619);
+    return h>>>0;
+  }
+  const storageKey = 'libsync.tree.expanded.v2';
   let expanded = new Set();
   try {
     const positions = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(positions)) expanded = new Set(positions.filter(i => items.get(i)?.folder));
+    if (Array.isArray(positions)) for(const item of folders.values()) if(positions.includes(folderKey(item)))expanded.add(item.index);
   } catch { /* Storage can be disabled in private windows. */ }
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify([...expanded])); } catch {}
+    try { localStorage.setItem(storageKey, JSON.stringify([...expanded].map(i=>folderKey(items.get(i))))); } catch {}
   }
 
   root.innerHTML = `
