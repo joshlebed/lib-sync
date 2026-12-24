@@ -459,7 +459,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         payload = json.dumps(data).encode()
-        self._headers(status, len(payload), "application/json")
+        extra = {}
+        if len(payload) > 65536 and "gzip" in self.headers.get(
+            "Accept-Encoding", ""
+        ).lower().replace(" ", "").split(","):
+            payload = gzip.compress(payload, compresslevel=3)
+            extra["Content-Encoding"] = "gzip"
+        self._headers(status, len(payload), "application/json", extra)
         if self.command != "HEAD":
             self.wfile.write(payload)
 

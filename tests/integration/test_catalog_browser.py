@@ -77,7 +77,7 @@ def test_catalog_interactions(width):
         press("Control+Enter")
         expect(page.locator("#revision")).to_have_text("Revision 6")
         assert edits == [
-            ({"revision": 5, "ids": ["b", "a"], "changes": {"labels": "warm, deep"}}, "1")
+            ({"revision": 5, "ids": ["b", "a"], "changes": {"add_labels": "warm, deep"}}, "1")
         ]
         choose(1)
         rows.first.click()

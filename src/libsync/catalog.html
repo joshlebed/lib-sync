@@ -105,6 +105,7 @@ textarea { resize:vertical }
   <div class="brand line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><h1>libsync</h1></div>
   <input id="search" type="search" aria-label="Search tracks" placeholder="Search tracks, artists, tags…  /">
   <small id="revision" class="push"></small>
+  <button id="syncDesk" title="Review laptop changes" hidden>Sync</button>
   <button id="history">History</button><button id="help" aria-label="Keyboard shortcuts">?</button>
 </header>
 <div id="notice" role="status" hidden></div>
@@ -139,11 +140,12 @@ textarea { resize:vertical }
     <h2 id="action"></h2>
     <p class="sub" id="detail"></p>
     <div id="fields">
+      <label id="modeLabel">Bulk labels<select id="mode"><option value="add_labels">Add to each track</option><option value="remove_labels">Remove from each track</option><option value="labels">Replace on every track</option></select></label>
       <label>Labels <small> · comma separated</small><input name="labels" autocomplete="off"></label>
       <label>Genre<input name="genre" autocomplete="off"></label>
       <label>Rating<select name="rating"></select></label>
       <label>Comments<textarea name="comments" rows="3"></textarea></label>
-      <p class="sub">Changed fields replace the existing values on every selected track. Music files and Rekordbox stay unchanged.</p>
+      <p class="sub">Genre, rating and comments replace the selected values when changed. Original files and Rekordbox stay unchanged.</p>
     </div>
     <p role="alert" class="error" id="failure"></p>
     <div class="line"><button type="button" id="cancel">Cancel</button><button class="primary" id="save">Save tags</button></div>
@@ -323,7 +325,7 @@ function makeRow(id) {
   const stars = '★'.repeat(Math.max(0,Math.min(5,Math.round(Number(t.rating)))));
   row.append(check,art,identity,node('span','genre clip',t.genre),node('span','clip',bpm),
     node('span','clip',t.key),node('span','labels clip',t.labels),
-    node('span','comments sub clip',t.comments),node('span','stars',stars));
+    node('span','comments sub clip',/^\s*\/\*[^*]*\*\/\s*$/.test(t.comments) ? '' : t.comments),node('span','stars',stars));
   row.onclick = event => {
     move(Number(row.dataset.index));
     if (event.target === play) listen(id);
@@ -400,6 +402,7 @@ document.onkeydown = e => {
   else if (e.key.toLowerCase() === 'e' && visible.length) { e.preventDefault(); openEdit(); }
 };
 function openEdit(review) {
+  if (catalog.offline) return;
   const ids = selected.size ? [...selected] : [visible[current]];
   const action = review === 'approved' ? 'Approve' : review ? 'Dismiss' : 'Edit tags for';
   $('action').textContent = action+' '+ids.length+' track'+(ids.length === 1 ? '' : 's');
@@ -409,10 +412,17 @@ function openEdit(review) {
   $('save').textContent = review ? action : 'Save tags';
   $('failure').textContent = '';
   edit = {ids,review,initial:{}};
+  $('modeLabel').hidden = ids.length===1;
+  $('mode').value = ids.length===1 ? 'labels' : 'add_labels';
   for (const key of ['labels','genre','rating','comments']) {
     const input = form.elements[key];
     const values = new Set(ids.map(id => tags(id)[key] || ''));
     const mixed = values.size !== 1;
+    if (key==='labels' && ids.length>1) {
+      input.value = edit.initial[key] = '';
+      input.placeholder = 'e.g. warm, deep';
+      continue;
+    }
     if (key === 'rating') {
       input.replaceChildren();
       if (mixed || !tags(ids[0]).rating) input.add(new Option(mixed ? 'Mixed · keep unchanged' : 'Unrated',''));
@@ -423,6 +433,7 @@ function openEdit(review) {
     edit.initial[key] = input.value;
   }
   editor.showModal();
+  if (!review) form.elements.labels.focus();
 }
 $('edit').onclick = () => openEdit();
 $('dismiss').onclick = () => openEdit('dismissed');
@@ -442,13 +453,16 @@ form.onsubmit = async e => {
   if (edit.review) changes.review = edit.review;
   else for (const [key,value] of Object.entries(edit.initial)) {
     const next = form.elements[key].value;
-    if (value !== next) changes[key] = next;
+    if (value !== next) changes[key==='labels' ? $('mode').value : key] = next;
   }
   if (!Object.keys(changes).length) { $('failure').textContent = 'Change at least one field.'; return; }
   $('save').disabled = $('cancel').disabled = true;
   try {
     const result = await request('/edit',{revision:catalog.revision,ids:edit.ids,changes});
+    delete changes.add_labels;
+    delete changes.remove_labels;
     for (const id of edit.ids) {
+      if (result.labels) tags(id).labels = result.labels[id];
       Object.assign(tags(id),changes);
       rowCache.delete(id);
     }
@@ -460,6 +474,10 @@ form.onsubmit = async e => {
   } catch (error) { $('failure').textContent = error.message; }
   finally { $('save').disabled = $('cancel').disabled = false; }
 };
+if (location.origin==='http://127.0.0.1:8788') {
+  $('syncDesk').hidden=false;
+  $('syncDesk').onclick=()=>window.open('http://127.0.0.1:8789/','_blank','noopener,noreferrer');
+}
 $('help').onclick = () => $('keys').showModal();
 for (const id of ['keys','log']) $(id).querySelector('button').onclick = () => $(id).close();
 $('history').onclick = async () => {
@@ -475,7 +493,11 @@ $('history').onclick = async () => {
     }
   } catch (error) { $('entries').textContent = error.message; }
 };
-request('/catalog').then(data => { catalog = data; rebuild(true); }).catch(error => {
+request('/catalog').then(data => { catalog = data; rebuild(true);
+  if (data.offline) {
+    for (const id of ['edit','dismiss','approve','syncDesk']) $(id).style.display='none';
+    notify('Offline · Saved revision '+data.revision+' · Read only. Reopen libsync to reconnect.');
+  } }).catch(error => {
   $('empty').textContent = 'Unable to load the library. Reload to try again.';
   notify(error.message,true);
 });

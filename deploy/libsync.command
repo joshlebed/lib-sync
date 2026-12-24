@@ -10,8 +10,11 @@ if curl -fsS --max-time 2 http://127.0.0.1:8788/ 2>/dev/null | grep -q 'libsync'
     exit
 fi
 socket="$PWD/forward-$$"
-ssh -fNM -S "$socket" -o BatchMode=yes -o ExitOnForwardFailure=yes \
+if ! ssh -fNM -S "$socket" -o BatchMode=yes -o ExitOnForwardFailure=yes \
     -o ConnectTimeout=8 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-    -L 127.0.0.1:18787:127.0.0.1:8787 "$host"
+    -L 127.0.0.1:18787:127.0.0.1:8787 "$host"; then
+    echo "Opening the last saved library offline."
+    exec venv/bin/python -B -m libsync.viewer workspace --open --offline
+fi
 trap 'ssh -S "$socket" -O exit "$host" 2>/dev/null || true' EXIT
 venv/bin/python -B -m libsync.viewer workspace --open

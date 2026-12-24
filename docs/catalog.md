@@ -33,11 +33,16 @@ Closing the terminal ends the session. Relaunch after a network change.
 
 - Port 8788 opens the shared catalog. Search with /, play with Space,
   select with X or Shift+arrows, edit with E, save with Command+Enter.
-  Edits replace the selected fields for the whole selection. A saved batch
-  creates a shared revision immediately. Review decisions leave files intact.
+  The original slash-separated Rekordbox comment tags appear as labels.
+  Bulk label edits default to adding unique values. Choose Remove or
+  Replace to change that behavior. Other edited fields replace the value
+  for the whole selection. Saving creates a shared revision immediately.
+  Approving or dismissing candidates leaves music files intact.
 - Port 8789 opens the local sync desk. Check changes, resolve conflicts and
   approve before writing. A successful sync saves history and recovery
-  audio locally. For offline use, run the desk alone as in the attach guide.
+  audio locally. Playback and covers prefer matching local recovery files.
+  If SSH is unavailable the launcher opens the last saved snapshot read-only.
+  Reopen it after reconnecting. Sync again to refresh the offline copy.
 - Keep the older native library and source exports. Browser edits currently
   live in libsync. Playlists reflect the import. Rekordbox writeback and
   Spotify refresh are separate operations outside this workflow.

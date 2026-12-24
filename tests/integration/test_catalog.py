@@ -89,3 +89,76 @@ def test_gateway_browser(library):
             sum(t["tags"].get("labels") == "new label" for t in hub.state()["tracks"].values()) == 2
         )
         browser.close()
+
+
+def test_cached_playback_after_disconnect(library, tmp_path):
+    hub, _, api = library
+    uid, track = next(iter(hub.state()["tracks"].items()))
+    with viewer.serve(int(api.rsplit(":", 1)[1]), "secret", cache=tmp_path / "blobs") as web:
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{web.server_port}"
+        try:
+            assert requests.get(url + "/catalog").json()["tracks"][uid]["sha256"] == track["sha256"]
+            web.base = "http://127.0.0.1:0"
+            r = requests.get(url + "/play/" + uid, headers={"Range": "bytes=5-"})
+            assert r.status_code == 206 and r.content == b"media"
+            assert r.headers["Content-Range"] == "bytes 5-9/10"
+            assert (
+                requests.get(url + "/play/" + uid, headers={"Range": "bytes=100-"}).status_code
+                == 416
+            )
+            assert requests.get(url + "/cover/" + uid).status_code == 204
+            assert requests.get(url + "/play/" + str(uuid4())).status_code == 502
+        finally:
+            web.shutdown()
+
+
+def test_imported_labels_are_independent_and_bulk_edits_preserve_differences(library):
+    hub, url, _ = library
+    state = hub.state()
+    a, b, _ = state["tracks"]
+    original = " /* disco / House */"
+    state["tracks"][a]["tags"]["comments"] = original
+    state["tracks"][b]["tags"]["labels"] = "deep"
+    hub.commit({**state, "device": "fixture"})
+    assert requests.get(url + "/catalog").json()["tracks"][a]["tags"]["labels"] == "disco, House"
+
+    def change(**values):
+        return requests.post(
+            url + "/edit",
+            headers={"X-libsync": "1"},
+            json={"ids": [a, b], "revision": hub.state()["revision"], "changes": values},
+        )
+
+    assert change(add_labels="house, pop").json()["labels"] == {
+        a: "disco, House, pop",
+        b: "deep, house, pop",
+    }
+    assert change(remove_labels="POP").json()["labels"] == {a: "disco, House", b: "deep, house"}
+    assert hub.state()["tracks"][a]["tags"]["comments"] == original
+    assert change(labels="duplicate", add_labels="bad").status_code == 400
+
+
+def test_offline_snapshot_never_posts_to_hub(library, tmp_path):
+    hub, _, api = library
+    (tmp_path / "backups").mkdir()
+    with (tmp_path / "backups" / "catalog.json.gz").open("wb") as stream:
+        hub.backup(stream)
+    with viewer.serve(int(api.rsplit(":", 1)[1]), "secret", cache=tmp_path / "blobs") as web:
+        viewer.open_snapshot(web, tmp_path)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{web.server_port}"
+        try:
+            data = requests.get(url + "/catalog").json()
+            assert data["offline"] and data["revision"] == 1
+            uid = next(iter(data["tracks"]))
+            assert requests.get(url + "/play/" + uid).content == b"test media"
+            assert requests.get(url + "/history").json()[0]["revision"] == 1
+            r = requests.post(
+                url + "/edit",
+                headers={"X-libsync": "1"},
+                json={"ids": [uid], "revision": 1, "changes": {"rating": "4"}},
+            )
+            assert r.status_code == 403 and hub.state()["revision"] == 1
+        finally:
+            web.shutdown()

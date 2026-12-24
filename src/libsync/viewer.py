@@ -1,8 +1,11 @@
 """Loopback-only browser gateway. The hub token stays on the laptop."""
 
 import argparse
+import base64
+import json
 import os
 import re
+import stat
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +14,10 @@ from pathlib import Path
 import requests
 
 from libsync import desk
+from libsync.catalog import display_tracks
 from libsync.client import Client
+from libsync.hub import backup_states
+from libsync.media import TYPES, byte_range, chunks, metadata
 
 
 class Viewer(BaseHTTPRequestHandler):
@@ -19,6 +25,56 @@ class Viewer(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def local_media(self, kind, uid):
+        # Only hashes supplied by the authenticated catalog can select a cached file.
+        track = self.server.tracks.get(uid)
+        if not track or not re.fullmatch("[0-9a-f]{64}", track["sha256"]):
+            return False
+        try:
+            fd = os.open(
+                self.server.cache / track["sha256"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            )
+        except OSError:
+            return False
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                return False
+            if kind == "cover":
+                url = metadata(stream).get("cover")
+                data = base64.b64decode(url.split(",", 1)[1]) if url else b""
+                self.send_response(200 if data else 204)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                return True
+            header = self.headers.get("Range")
+            size = info.st_size
+            interval = byte_range(header, size)
+            start, end = interval or (0, 0)
+            self.send_response(416 if not interval else 206 if header else 200)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                "Content-Type",
+                TYPES.get(Path(track["name"]).suffix.lower(), "application/octet-stream"),
+            )
+            self.send_header("Content-Length", str(end - start))
+            if header is not None:
+                self.send_header(
+                    "Content-Range",
+                    f"bytes {start}-{end - 1}/{size}" if interval else f"bytes */{size}",
+                )
+            self.end_headers()
+            if self.command != "HEAD":
+                stream.seek(start)
+                for chunk in chunks(stream, end - start):
+                    self.wfile.write(chunk)
+            return True
 
     def handle_request(self):
         host = f"127.0.0.1:{self.server.server_port}"
@@ -65,6 +121,25 @@ class Viewer(BaseHTTPRequestHandler):
         if "Range" in self.headers:
             headers["Range"] = self.headers["Range"]
         try:
+            media = re.fullmatch(r"/(play|cover)/([a-f0-9-]{36})", self.path)
+            if media and self.local_media(*media.groups()):
+                return
+            if self.server.offline is not None:
+                if self.command == "POST":
+                    self.send_error(403, "Offline library is read-only")
+                    return
+                data = self.server.offline.get(self.path)
+                if data is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                return
             with requests.Session() as session:
                 session.trust_env = False
                 with session.request(
@@ -76,6 +151,20 @@ class Viewer(BaseHTTPRequestHandler):
                     allow_redirects=False,
                     timeout=(5, 60),
                 ) as response:
+                    if (
+                        self.server.cache
+                        and self.path == "/catalog"
+                        and self.command == "GET"
+                        and response.status_code == 200
+                    ):
+                        self.server.tracks = response.json()["tracks"]
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(response.content)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(response.content)
+                        return
                     self.send_response(response.status_code)
                     for name in (
                         "Content-Length",
@@ -100,25 +189,51 @@ class Viewer(BaseHTTPRequestHandler):
     do_GET = do_POST = do_HEAD = handle_request
 
 
-def serve(port, token, local_port=0):
+def serve(port, token, local_port=0, *, cache=None):
     if not token.strip():
         raise ValueError("Missing token")
     server = ThreadingHTTPServer(("127.0.0.1", local_port), Viewer)
     server.base = f"http://127.0.0.1:{port}"
     server.token = token
+    server.cache = cache
+    server.tracks = {}
+    server.offline = None
     return server
+
+
+def open_snapshot(server, workspace):
+    history = []
+    sidecar = {}
+    for state in backup_states(workspace / "backups" / "catalog.json.gz", catalog_out=sidecar):
+        if state["revision"]:
+            history.append({k: state[k] for k in ("revision", "at", "summary")})
+    server.tracks = display_tracks(state)
+    data = {
+        "tracks": server.tracks,
+        "revision": state["revision"],
+        "offline": True,
+        "playlists": sidecar.get("playlists", []),
+    }
+    server.offline = {
+        "/catalog": json.dumps(data).encode(),
+        "/history": json.dumps(history[::-1]).encode(),
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workspace", type=Path)
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     client = Client(args.workspace, os.environ["LIBSYNC_HUB_TOKEN"])
     with (
-        serve(client.read()["port"], client.token, 8788) as server,
+        serve(client.read()["port"], client.token, 8788, cache=client.root / "blobs") as server,
         desk.serve(client, 8789) as sync,
     ):
+        if args.offline:
+            open_snapshot(server, client.root)
+            client.token = ""
         threading.Thread(target=sync.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:8788/"
         print(

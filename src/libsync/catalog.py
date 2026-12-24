@@ -30,6 +30,45 @@ FIELDS = {
 }
 
 
+def labels(tags):
+    """Expose imported My Tag comments without rewriting the original XML fields."""
+    if "labels" in tags:
+        return tags["labels"]
+    match = re.fullmatch(r"\s*/\*([^*]*)\*/\s*", tags.get("comments", ""))
+    if not match:
+        return ""
+    return ", ".join(x.strip() for x in match[1].split("/") if x.strip())
+
+
+def change_labels(tags, values, operation):
+    existing = [v.strip() for v in labels(tags).split(",") if v.strip()]
+    incoming = [v.strip() for v in values.split(",") if v.strip()]
+    if not incoming:
+        raise ValueError
+    if operation == "add_labels":
+        seen = {v.casefold() for v in existing}
+        for value in incoming:
+            if value.casefold() not in seen:
+                existing.append(value)
+                seen.add(value.casefold())
+    else:
+        remove = {v.casefold() for v in incoming}
+        existing = [v for v in existing if v.casefold() not in remove]
+    result = ", ".join(existing)
+    if len(result) > 4096:
+        raise ValueError
+    return result
+
+
+def display_tracks(state):
+    tracks = {}
+    for uid, item in state["tracks"].items():
+        tags = {k: v for k, v in item["tags"].items() if k in FIELDS}
+        tags["labels"] = labels(tags)
+        tracks[uid] = {**item, "tags": tags}
+    return tracks
+
+
 def edit(hub, payload):
     if not isinstance(payload, dict) or set(payload) != {"ids", "revision", "changes"}:
         raise ValueError
@@ -41,7 +80,9 @@ def edit(hub, payload):
         or len(set(ids)) != len(ids)
         or not isinstance(changes, dict)
         or not changes
-        or changes.keys() - {"genre", "comments", "labels", "rating", "review"}
+        or changes.keys()
+        - {"genre", "comments", "labels", "rating", "review", "add_labels", "remove_labels"}
+        or len(changes.keys() & {"labels", "add_labels", "remove_labels"}) > 1
         or not all(isinstance(v, str) and len(v) <= 4096 for v in changes.values())
         or ("rating" in changes and changes["rating"] not in {"0", "1", "2", "3", "4", "5"})
         or ("review" in changes and changes["review"] not in {"approved", "dismissed"})
@@ -50,15 +91,24 @@ def edit(hub, payload):
     state = hub.state()
     if type(payload["revision"]) is not int or payload["revision"] != state["revision"]:
         raise Problem(409, "Library changed. Reload before editing.")
+    updates = changes.copy()
+    operation = next(iter(updates.keys() & {"add_labels", "remove_labels"}), None)
+    adjusted = {}
+    if operation:
+        values = updates.pop(operation)
     for uid in ids:
         if uid not in state["tracks"]:
             raise ValueError
         tags = state["tracks"][uid]["tags"]
         if "review" in changes and tags.get("review") != "pending":
             raise ValueError
-        tags.update(changes)
+        if operation:
+            adjusted[uid] = tags["labels"] = change_labels(tags, values, operation)
+        elif "comments" in updates:
+            tags.setdefault("labels", labels(tags))
+        tags.update(updates)
     new = hub.commit({**state, "device": "libsync web"})
-    return {"revision": new["revision"]}
+    return {"revision": new["revision"], **({"labels": adjusted} if adjusted else {})}
 
 
 @lru_cache(maxsize=512)
@@ -81,9 +131,7 @@ class Catalog(_Handler):
                 rev = db.execute("SELECT MAX(revision) FROM libsync_revisions").fetchone()[0]
             if self.server.index is None or self.server.index[0] != rev:
                 state = hub.state()
-                tracks = state["tracks"]
-                for t in tracks.values():
-                    t["tags"] = {k: v for k, v in t["tags"].items() if k in FIELDS}
+                tracks = display_tracks(state)
                 sidecar = hub.root / "catalog.json"
                 playlists = (
                     json.loads(sidecar.read_bytes())["playlists"] if sidecar.exists() else []
