@@ -8,16 +8,20 @@ import re
 import stat
 import threading
 import webbrowser
+import zlib
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import requests
 
 from libsync import desk
-from libsync.catalog import display_tracks
+from libsync.catalog import display_catalog
 from libsync.client import Client
 from libsync.hub import backup_states
 from libsync.media import TYPES, byte_range, chunks, metadata
+
+SNAPSHOT_ERRORS = (OSError, EOFError, ValueError, RecursionError, zlib.error)
 
 
 class Viewer(BaseHTTPRequestHandler):
@@ -26,8 +30,18 @@ class Viewer(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def send_data(self, data, mime="application/json"):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
     def local_media(self, kind, uid):
-        # Only hashes supplied by the authenticated catalog can select a cached file.
+        # Only the authenticated catalog or a validated backup can select cached files.
         track = self.server.tracks.get(uid)
         if not track or not re.fullmatch("[0-9a-f]{64}", track["sha256"]):
             return False
@@ -42,8 +56,21 @@ class Viewer(BaseHTTPRequestHandler):
             if not stat.S_ISREG(info.st_mode):
                 return False
             if kind == "cover":
-                url = metadata(stream).get("cover")
-                data = base64.b64decode(url.split(",", 1)[1]) if url else b""
+                # A virtualized table remounts rows on scroll. Reuse decoded art by
+                # content digest, without leaving listening history in the browser.
+                digest = track["sha256"]
+                thumbnails = self.server.thumbnails
+                with self.server.index_lock:
+                    data = thumbnails.get(digest)
+                    if data is not None:
+                        thumbnails.move_to_end(digest)
+                if data is None:
+                    url = metadata(stream).get("cover")
+                    data = base64.b64decode(url.split(",", 1)[1]) if url else b""
+                    with self.server.index_lock:
+                        thumbnails[digest] = data
+                        if len(thumbnails) > 512:
+                            thumbnails.popitem(last=False)
                 self.send_response(200 if data else 204)
                 self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", str(len(data)))
@@ -107,13 +134,35 @@ class Viewer(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             )
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(page)))
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(page)
+            return
+        elif asset := re.fullmatch(r"/(?:tree|filters|table)\.(js|css)", self.path):
+            try:
+                data = Path(__file__).with_name(self.path[1:]).read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
+            mime = "text/javascript" if asset[1] == "js" else "text/css"
+            self.send_data(data, mime + "; charset=utf-8")
+            return
+        elif self.path == "/snapshot":
+            if self.server.offline is not None:
+                self.send_data(self.server.offline["/catalog"])
+            elif self.server.cache is None:
+                self.send_error(404)
+            else:
+                try:
+                    data = local_snapshot(self.server, self.server.cache.parent)
+                except SNAPSHOT_ERRORS:
+                    self.send_error(404, "No saved catalog available")
+                else:
+                    self.send_data(data["/catalog"])
             return
         elif not re.fullmatch(r"/(catalog|history|(cover|play)/[a-f0-9-]{36})", self.path):
             self.send_error(404)
@@ -132,13 +181,7 @@ class Viewer(BaseHTTPRequestHandler):
                 if data is None:
                     self.send_error(404)
                     return
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                if self.command != "HEAD":
-                    self.wfile.write(data)
+                self.send_data(data)
                 return
             with requests.Session() as session:
                 session.trust_env = False
@@ -157,13 +200,12 @@ class Viewer(BaseHTTPRequestHandler):
                         and self.command == "GET"
                         and response.status_code == 200
                     ):
-                        self.server.tracks = response.json()["tracks"]
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/json")
-                        self.send_header("Content-Length", str(len(response.content)))
-                        self.send_header("Cache-Control", "no-store")
-                        self.end_headers()
-                        self.wfile.write(response.content)
+                        live = response.json()
+                        with self.server.index_lock:
+                            if live["revision"] >= self.server.live_revision:
+                                self.server.tracks = live["tracks"]
+                                self.server.live_revision = live["revision"]
+                        self.send_data(response.content)
                         return
                     self.send_response(response.status_code)
                     for name in (
@@ -198,26 +240,45 @@ def serve(port, token, local_port=0, *, cache=None):
     server.cache = cache
     server.tracks = {}
     server.offline = None
+    server.index_lock = threading.Lock()
+    server.thumbnails = OrderedDict()
+    server.live_revision = -1
+    server.snapshot_lock = threading.Lock()
+    server.snapshot_key = None
     return server
 
 
+def local_snapshot(server, workspace):
+    """Reload after atomic backup replacement. A late snapshot must never roll back live playback."""
+    archive = workspace / "backups" / "catalog.json.gz"
+    with server.snapshot_lock:
+        stat_info = archive.stat()
+        key = (stat_info.st_dev, stat_info.st_ino, stat_info.st_mtime_ns, stat_info.st_size)
+        if key == server.snapshot_key:
+            return server.snapshot
+        history = []
+        sidecar = {}
+        for state in backup_states(archive, catalog_out=sidecar):
+            if state["revision"]:
+                history.append({k: state[k] for k in ("revision", "at", "summary")})
+        data = display_catalog(state, sidecar)
+        data["offline"] = True
+        snapshot = {
+            "/catalog": json.dumps(data, ensure_ascii=False).encode(),
+            "/history": json.dumps(history[::-1]).encode(),
+        }
+        with server.index_lock:
+            if server.live_revision < 0:
+                server.tracks = data["tracks"]
+        server.snapshot = snapshot
+        server.snapshot_key = key
+        return snapshot
+
+
 def open_snapshot(server, workspace):
-    history = []
-    sidecar = {}
-    for state in backup_states(workspace / "backups" / "catalog.json.gz", catalog_out=sidecar):
-        if state["revision"]:
-            history.append({k: state[k] for k in ("revision", "at", "summary")})
-    server.tracks = display_tracks(state)
-    data = {
-        "tracks": server.tracks,
-        "revision": state["revision"],
-        "offline": True,
-        "playlists": sidecar.get("playlists", []),
-    }
-    server.offline = {
-        "/catalog": json.dumps(data).encode(),
-        "/history": json.dumps(history[::-1]).encode(),
-    }
+    server.offline = local_snapshot(server, workspace)
+    if server.cache is None:
+        server.cache = workspace / "blobs"
 
 
 def main():
@@ -232,7 +293,10 @@ def main():
         desk.serve(client, 8789) as sync,
     ):
         if args.offline:
-            open_snapshot(server, client.root)
+            try:
+                open_snapshot(server, client.root)
+            except SNAPSHOT_ERRORS:
+                parser.error("No readable saved library. Connect to the hub and sync first.")
             client.token = ""
         threading.Thread(target=sync.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:8788/"

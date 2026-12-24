@@ -31,8 +31,8 @@ as workspace in that directory with local port 18787. Close the setup tunnel.
 Copy deploy/libsync.command into your Applications directory and open it.
 Closing the terminal ends the session. Relaunch after a network change.
 
-- Port 8788 opens the shared catalog. Search with /, play with Space,
-  select with X or Shift+arrows, edit with E, save with Command+Enter.
+- Port 8788 opens the shared catalog. Open the shortcut guide with ?.
+  Select with X or Shift+arrows, edit with E, save with Command+Enter.
   The original slash-separated Rekordbox comment tags appear as labels.
   Bulk label edits default to adding unique values. Choose Remove or
   Replace to change that behavior. Other edited fields replace the value
@@ -52,3 +52,35 @@ loopback access during the session can use the browser UI. Never publish
 these ports. Test recovery in a new directory and database per the
 [recovery guide](library-lab.md). Keep the PostgreSQL volume, hub data,
 original recovery kit and laptop recovery copies private.
+
+
+## Browse and build a track selection
+
+The library opens on the laptop's last saved snapshot while connecting.
+Editing becomes available once the hub answers. An explicit sync updates
+the laptop recovery copy. These browser operations never call Spotify.
+
+- **Command+K** finds a playlist. Type a name, then press Enter to open it.
+  Use the arrow keys to navigate the tree. The folder name shows all its
+  tracks once. A playlist retains repeated entries and the original order.
+  The arrow beside a folder toggles expansion. Drag the sidebar edge or
+  use the left and right arrows on its separator to adjust the width.
+- **P** lists the playlists containing the focused track. Pick one to jump
+  to the track there. Option+Left and Option+Right revisit recent views.
+  Filters, sort order and position are held per view during the session.
+- **/** searches the current view. Try `artist:"example duo" -tag:vocal`,
+  `bpm:118-124 rating:>=4` or `key:8A`. Use **F** for filters including
+  any/all tag matching. **M** uses the focused track's BPM ±3% and
+  compatible Camelot keys, keeping the other active filters.
+- Click a column heading to sort ascending, descending, then clear.
+  Shift-click another heading for a second sort. Click **#** to restore
+  playlist order. Sorting never changes the imported playlists. Drag
+  column edges to resize. Use **Columns** for width, order, visibility,
+  density and keyboard sorting. Layout and expanded folders are saved
+  locally in the browser.
+- **Enter** plays the focused track. **Space** pauses or resumes playback.
+  **J** reveals the current track. **Command+A** selects the filtered set.
+  Repeated tracks share a single edit. Changing filters clears the marks.
+
+After updating a laptop, restart the launcher to load the new gateway.
+Deploy all catalog JS and CSS assets alongside the HTML and Python modules.

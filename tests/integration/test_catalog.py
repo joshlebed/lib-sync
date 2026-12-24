@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import threading
 from uuid import uuid4
@@ -10,7 +11,7 @@ import pytest
 import requests
 
 from libsync import catalog, viewer
-from libsync.hub import Hub
+from libsync.hub import IMPORT_DEVICE, Hub
 
 
 @pytest.fixture()
@@ -162,3 +163,137 @@ def test_offline_snapshot_never_posts_to_hub(library, tmp_path):
             assert r.status_code == 403 and hub.state()["revision"] == 1
         finally:
             web.shutdown()
+
+
+def test_viewer_assets_are_allowlisted(library, tmp_path, monkeypatch):
+    _, url, _ = library
+    csp = requests.get(url + "/").headers["Content-Security-Policy"]
+    assert "script-src 'self'" in csp and "style-src 'self'" in csp
+    monkeypatch.setattr(viewer, "__file__", str(tmp_path / "viewer.py"))
+    for name in ("tree", "filters", "table"):
+        for ext in ("css", "js"):
+            asset = f"{name}.{ext}"
+            (tmp_path / asset).write_text(asset)
+            r = requests.get(url + "/" + asset)
+            assert r.status_code == 200 and r.text == asset
+            assert r.headers["Content-Type"].startswith(
+                "text/css" if ext == "css" else "text/javascript"
+            )
+            assert r.headers["X-Content-Type-Options"] == "nosniff"
+    (tmp_path / "secret.js").write_text("private")
+    for path in ("/secret.js", "/tree.js.bak", "/viewer.py", "/tree%2fsecret.js"):
+        assert requests.get(url + path).status_code == 404
+    assert (
+        requests.get(url + "/tree.js", headers={"Origin": "https://other.invalid"}).status_code
+        == 403
+    )
+    assert requests.post(url + "/tree.js").status_code == 400
+
+
+def test_snapshot_reloads_after_sync_and_preserves_newer_live_media(library, tmp_path):
+    hub, _, api = library
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    archive = backups / "catalog.json.gz"
+    with viewer.serve(int(api.rsplit(":", 1)[1]), "secret", cache=tmp_path / "blobs") as web:
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{web.server_port}"
+        try:
+            assert requests.get(url + "/snapshot").status_code == 404
+            archive.write_bytes(b"broken")
+            assert requests.get(url + "/snapshot").status_code == 404
+            with archive.open("wb") as stream:
+                hub.backup(stream)
+            original = requests.get(url + "/snapshot").json()
+            assert original["offline"] and original["revision"] == 1
+            uid = next(iter(original["tracks"]))
+            assert requests.get(url + "/play/" + uid).content == b"test media"
+            new = b"replacement"
+            sha = hashlib.sha256(new).hexdigest()
+            hub.upload(sha, io.BytesIO(new), len(new))
+            state = hub.state()
+            state["tracks"][uid]["sha256"] = sha
+            hub.commit({**state, "device": "test"})
+            assert requests.get(url + "/catalog").json()["revision"] == 2
+            web.base = "http://127.0.0.1:0"
+            # Force a cold read of an older snapshot after a live response.
+            with (backups / "new").open("wb") as stream:
+                hub.backup(stream, revision=1)
+            (backups / "new").replace(archive)
+            assert requests.get(url + "/snapshot").json() == original
+            assert requests.get(url + "/play/" + uid).content == new
+            with (backups / "new").open("wb") as stream:
+                hub.backup(stream)
+            (backups / "new").replace(archive)
+            assert requests.get(url + "/snapshot").json()["revision"] == 2
+        finally:
+            web.shutdown()
+
+
+def test_catalog_import_fields_and_tree_match_offline(tmp_path):
+    hub = Hub(tmp_path)
+    data = b"placeholder"
+    digest = hashlib.sha256(data).hexdigest()
+    hub.upload(digest, io.BytesIO(data), len(data))
+    uid = str(uuid4())
+    path = "Folder / A / B"
+    tags = {
+        "album": "current",
+        "playlists": json.dumps([path]),
+        "attributes": json.dumps(
+            {
+                "Location": "private",
+                "Album": "previous",
+                "TotalTime": "361",
+                "DateAdded": "2025-01-31",
+                "Year": "2024",
+                "PlayCount": "0",
+                "BitRate": "320",
+                "TrackNumber": "7",
+                "Composer": "Composer",
+                "Colour": "blue",
+                "Label": "Sample",
+                "Mix": "Dub",
+                "SampleRate": "44100",
+            }
+        ),
+    }
+    tracks = {uid: dict(name="test.mp3", sha256=digest, tags=tags)}
+    folders = [["Folder"], ["Folder", "Empty"]]
+    playlists = [dict(parts=["Folder", "A / B"], path=path, ids=[uid, uid])]
+    sidecar = dict(playlists=playlists, folders=folders, source_checksums={}, playlist_mappings=[])
+    hub.commit({**hub.state(), "device": IMPORT_DEVICE, "tracks": tracks}, import_catalog=sidecar)
+    (tmp_path / "backups").mkdir()
+    with (tmp_path / "backups" / "catalog.json.gz").open("wb") as stream:
+        hub.backup(stream)
+    with (
+        catalog.serve(hub, "test") as api,
+        viewer.serve(api.server_port, "test", cache=hub.blobs) as web,
+    ):
+        for server in (api, web):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{web.server_port}"
+        try:
+            live = requests.get(url + "/catalog").json()
+            assert live["folders"] == folders and live["playlists"] == playlists
+            assert live["tracks"][uid]["tags"] == {
+                "album": "current",
+                "duration": "361",
+                "added": "2025-01-31",
+                "year": "2024",
+                "plays": "0",
+                "bitrate": "320",
+                "trackNumber": "7",
+                "composer": "Composer",
+                "color": "blue",
+                "label": "Sample",
+                "mix": "Dub",
+                "sampleRate": "44100",
+                "labels": "",
+            }
+            assert requests.get(url + "/snapshot").json() == {**live, "offline": True}
+            viewer.open_snapshot(web, tmp_path)
+            assert requests.get(url + "/catalog").json() == {**live, "offline": True}
+        finally:
+            web.shutdown()
+            api.shutdown()

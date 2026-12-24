@@ -1,3 +1,5 @@
 **
 !src/libsync/*.py
 !src/libsync/catalog.html
+!src/libsync/*.js
+!src/libsync/*.css

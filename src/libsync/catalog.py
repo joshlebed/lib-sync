@@ -14,7 +14,26 @@ from pathlib import Path
 from libsync.hub import Hub, Problem, _Handler, _unique
 from libsync.media import TYPES, metadata
 
+# Keep source paths, mapping notes and analysis data out of the browser response.
+ATTRIBUTES = {
+    "TotalTime": "duration",
+    "DateAdded": "added",
+    "Year": "year",
+    "PlayCount": "plays",
+    "BitRate": "bitrate",
+    "TrackNumber": "trackNumber",
+    "Composer": "composer",
+    "Colour": "color",
+    "Color": "color",
+    "Album": "album",
+    "Label": "label",
+    "Mix": "mix",
+    "Remixer": "remixer",
+    "SampleRate": "sampleRate",
+    "Kind": "kind",
+}
 FIELDS = {
+    *ATTRIBUTES.values(),
     "artist",
     "title",
     "genre",
@@ -26,7 +45,6 @@ FIELDS = {
     "bpm",
     "rekordbox_id",
     "spotify",
-    "album",
 }
 
 
@@ -64,9 +82,35 @@ def display_tracks(state):
     tracks = {}
     for uid, item in state["tracks"].items():
         tags = {k: v for k, v in item["tags"].items() if k in FIELDS}
+        if source := item["tags"].get("attributes"):
+            try:
+                attrs = json.loads(source)
+            except (ValueError, RecursionError):
+                attrs = None
+            if isinstance(attrs, dict):
+                for key, field in ATTRIBUTES.items():
+                    if isinstance(attrs.get(key), str) and attrs[key]:
+                        tags.setdefault(field, attrs[key])
         tags["labels"] = labels(tags)
         tracks[uid] = {**item, "tags": tags}
     return tracks
+
+
+def display_catalog(state, sidecar):
+    """One presentation format for both the authenticated API and local backups."""
+    return {
+        "revision": state["revision"],
+        "tracks": display_tracks(state),
+        "folders": sidecar.get("folders", []),
+        "playlists": [
+            {
+                "path": entry["path"],
+                "ids": entry["ids"],
+                "parts": entry.get("parts") or entry["path"].split(" / "),
+            }
+            for entry in sidecar.get("playlists", [])
+        ],
+    }
 
 
 def edit(hub, payload):
@@ -131,18 +175,14 @@ class Catalog(_Handler):
                 rev = db.execute("SELECT MAX(revision) FROM libsync_revisions").fetchone()[0]
             if self.server.index is None or self.server.index[0] != rev:
                 state = hub.state()
-                tracks = display_tracks(state)
                 sidecar = hub.root / "catalog.json"
-                playlists = (
-                    json.loads(sidecar.read_bytes())["playlists"] if sidecar.exists() else []
+                catalog = display_catalog(
+                    state, json.loads(sidecar.read_bytes()) if sidecar.exists() else {}
                 )
-                data = json.dumps(
-                    dict(revision=state["revision"], tracks=tracks, playlists=playlists),
-                    ensure_ascii=False,
-                ).encode()
+                data = json.dumps(catalog, ensure_ascii=False).encode()
                 self.server.index = (
                     state["revision"],
-                    tracks,
+                    catalog["tracks"],
                     data,
                     gzip.compress(data, compresslevel=4),
                 )

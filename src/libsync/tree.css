@@ -1,0 +1,54 @@
+#lists {
+  flex: 1; min-height: 0; min-width: 0; overflow: hidden;
+  display: flex; flex-direction: column; margin: 12px 0 0; padding: 0;
+  border-top: 1px solid var(--line); color: var(--dim); font-size: 12px;
+}
+#lists svg {
+  flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor;
+  stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round;
+}
+#lists .tree-heading { display: flex; align-items: center; gap: 2px; padding: 8px 3px 6px 8px }
+#lists .tree-heading span {
+  margin-right: auto; font-size: 10px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: .1em;
+}
+#lists .tree-heading button {
+  display: grid; place-items: center; width: 23px; height: 22px; padding: 0;
+  color: var(--dim); background: transparent; border: none; border-radius: 4px;
+}
+#lists .tree-heading button:hover:enabled { color: var(--ink); background: var(--raised) }
+#lists .tree-search { position: relative; margin: 0 4px 6px }
+#lists .tree-search svg {
+  position: absolute; top: 50%; left: 8px; transform: translateY(-50%); pointer-events: none;
+}
+#lists input[type=search] {
+  font-size: 12px; width: 100%; background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 5px; padding: 5px 6px 5px 27px;
+}
+#lists input::placeholder { color: var(--dim) }
+#lists [role=tree] {
+  overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 1px 1px 6px;
+  scroll-padding-block: 5px; scrollbar-width: thin; scrollbar-color: var(--raised) transparent;
+}
+#lists [role=treeitem] {
+  display: flex; align-items: center; color: #cdd0de; height: 27px; cursor: pointer;
+  border-radius: 5px; padding: 0 7px 0 min(calc(var(--depth) * 13px), 35%);
+  user-select: none; font-weight: 450;
+}
+#lists [role=treeitem]:hover { background: var(--raised); color: var(--ink) }
+#lists [role=treeitem]:focus-visible { outline: 1.5px solid var(--accent); outline-offset: -1.5px }
+#lists [role=treeitem][aria-expanded] { color: var(--ink); font-weight: 550 }
+#lists [role=treeitem][aria-selected=true] { background: var(--active); color: var(--accent); font-weight: 600 }
+#lists .tree-toggle { display: grid; place-items: center; width: 19px; height: 100%; flex: none; color: var(--dim) }
+#lists .tree-toggle svg { stroke-width: 1.8 }
+#lists [aria-expanded=true] .tree-toggle svg { transform: rotate(90deg) }
+#lists [aria-expanded] .tree-toggle:hover { background: #ffffff13; color: var(--ink); border-radius: 4px }
+#lists .tree-icon { color: var(--dim); margin-right: 7px }
+#lists [aria-expanded] .tree-icon { fill: #aca5ce22; color: #b7b1d2 }
+#lists [aria-selected=true] .tree-icon,
+#lists [aria-selected=true] small,
+#lists .tree-containing .tree-icon { color: var(--accent) }
+#lists .tree-containing { box-shadow: inset 2px 0 var(--accent) }
+#lists .tree-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#lists small { font-size: 11px; font-weight: 400; margin-left: auto; padding-left: 6px }
+#lists .tree-empty { padding: 5px 8px }

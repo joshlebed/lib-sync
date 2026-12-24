@@ -1,0 +1,33 @@
+#filters { flex:none; overflow:auto; max-height:33dvh; font-size:12px }
+#filterPanel,#filterSummary,#filterChips,#filterPanel .filterPair,#filterPanel label {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px
+}
+#filterPanel,#filterSummary { padding:0 14px 9px }
+#filterPanel .filterPair,#filterPanel label { flex-wrap:nowrap; gap:5px; color:var(--dim) }
+#filterPanel .filterPair { min-width:0 }
+#filterPanel input:not([type=checkbox]),#filterPanel select {
+  height:28px; width:auto; padding:3px 6px; border-radius:5px; max-width:160px
+}
+#filterPanel input[type=number] { width:59px; appearance:textfield }
+#filterPanel input::-webkit-inner-spin-button { appearance:none }
+#filterPanel label { cursor:pointer; margin-right:5px }
+#filterPanel select:disabled,#filterPanel label:has(:disabled) { opacity:.55 }
+#filterPanel select:has(option:checked:not([value=""])),#filterPanel input:not(:placeholder-shown):not([type=checkbox]) {
+  border-color:var(--accent)
+}
+#filterPanel #labelMode { border-color:var(--line) }
+#filterPanel input[aria-invalid=true],#filterWarning { color:#ffa595 }
+#filterChips { min-width:0; max-width:100%; gap:4px }
+#filterSummary button { border-radius:5px; font-size:12px; font-weight:500; padding:2px 7px }
+#filterChips button { max-width:100%; text-overflow:ellipsis; overflow:hidden; border:0; background:var(--active); color:var(--accent) }
+#filterChips button::after { content:' ×'; margin-left:3px }
+#clearFilters { background:transparent; color:var(--dim); margin-left:auto; border:0 }
+#clearFilters:hover { color:var(--ink) }
+#filterToggle[aria-expanded=true],#filterToggle[data-count]:not([data-count=""]) {
+  color:var(--accent); background:var(--active)
+}
+#filterToggle[data-count]:not([data-count=""])::after { content:' ' attr(data-count) }
+@media(max-width:650px) {
+  #filterPanel,#filterSummary { padding:0 8px 7px }
+  #filterPanel select { max-width:132px }
+}
