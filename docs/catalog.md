@@ -34,6 +34,64 @@ browser gateway on loopback port 8790. Local processes with access to that
 port can impersonate the proxy. Never make it public, use Funnel, expose the
 sync API on 8787, or publish PostgreSQL. The browser has no sync credentials.
 
+## Check Spotify playlists
+
+Open **Spotify** in the hosted sidebar or use the site address with
+`/#spotify`. A phone shows Spotify in the header. Both laptops share the
+hub results. The local launcher can be closed.
+
+1. Choose **Connect Spotify** and check the account after returning to the
+   library. Connecting authorizes private playlist reads. It does not pull
+   playlists. The app has no permission to change Spotify playlists.
+2. In **Playlists**, use **Test** on one small owned playlist. Check its
+   item count, skips and timestamps. Review the unlinked section. A name
+   must match one imported playlist unambiguously. The original mapping
+   ID identifies the remote playlist. Followed lists are out of scope.
+3. Select playlists or whole folders and click **Sync Spotify**. The hub
+   saves the selection and drops excluded results. A test reads the
+   account index and just one selected playlist. A full sync checks the
+   index and fetches missing, changed or expired lists. You can close
+   the tab. **Reload results** only reads the shared cache.
+
+**To find** groups outstanding tracks by URI, retaining every playlist.
+**Needs review** includes title similarities and uncertain mappings. Check
+the mix and local files before buying. **Already owned** flags gaps in
+imported playlist membership. Use / to search, arrow keys to move and
+Enter to open a track on Spotify. This view neither imports audio nor
+edits mappings, files, playlists or Rekordbox. Laptop sync never pulls
+from Spotify. Offline playback still uses the local helper.
+
+Check coverage before relying on the list. Interrupted reads keep the
+last complete snapshot until expiry. Missing access, local files, other
+media and unavailable entries are reported separately. On rate or quota
+errors, wait until the displayed time and resume manually. If the login
+expires, reconnect with the same account. **Disconnect** stops the job
+and deletes the connection and cached results for both laptops. It leaves
+the original import alone. Revoke app access separately in your Spotify
+account if desired.
+
+### Configure the private hub
+
+Register the exact redirect `https://<HUB_WEB>/spotify/callback` (including
+the site port) in the Spotify developer dashboard. Allow the intended user
+for the app. Set `LIBSYNC_SPOTIFY_CLIENT_ID` to the public client ID in
+the store's private `.env` and run `make deploy`. The hub uses authorization
+code with PKCE and requests only `playlist-read-private`. Keep desktop
+secrets and token files off the hub. No public callback is needed.
+
+The hub stores the owner connection, tokens, job status and selections
+in private PostgreSQL table `spotify_control`. Restrict database access
+and protect any physical dumps. The temporary `spotify_snapshots` table
+keeps the latest complete item list per playlist for at most 24 hours
+before expiry. Reads enforce expiry and local cleanup runs every five
+minutes. The portable library backup omits both tables. After restoring
+a portable backup, reconnect and explicitly refresh. Use a single gateway
+per hub. A restart marks unfinished work interrupted.
+
+The white Spotify icon in the hosted dialog comes from Spotify's
+[brand assets](https://developer.spotify.com/business/documentation/design)
+and attributes Spotify metadata. Spotify retains its trademark rights.
+
 ## Laptop
 
 Keep the private client in `~/.local/share/libsync` with mode 0700. Copy
@@ -112,7 +170,7 @@ sets are preferences local to that browser. They do not change playlists.
 
 With the helper running, the saved library can appear while connecting.
 Editing becomes available once the hub answers. An explicit sync updates
-the laptop recovery copy. These browser operations never call Spotify.
+the laptop recovery copy. Tagging never calls Spotify.
 
 - **T** opens tag suggestions for the marked tracks or the current track.
   Use arrows and Enter to choose tags. Review the titles before saving.

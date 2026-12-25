@@ -11,7 +11,8 @@ libsync is a collection of tools for managing your music library across differen
 ## Self-hosted library
 
 The [private hub](docs/catalog.md) adds a PostgreSQL catalog, playback,
-a private web interface, manual review, bulk tags and explicit laptop sync. Start with the lab
+a private web interface, manual review, bulk tags, read-only Spotify playlist
+comparison and explicit laptop sync. Start with the lab
 before attaching an existing collection.
 
 ## Try the two-user sync lab

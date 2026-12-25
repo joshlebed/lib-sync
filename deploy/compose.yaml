@@ -29,6 +29,7 @@ services:
     environment:
       LIBSYNC_DSN: postgresql://postgres:${DB_PASSWORD:?}@db/libsync
       LIBSYNC_HUB_TOKEN: ${LIBSYNC_HUB_TOKEN:?}
+      LIBSYNC_SPOTIFY_CLIENT_ID: ${LIBSYNC_SPOTIFY_CLIENT_ID:-}
       LIBSYNC_WEB_HOST: ${LIBSYNC_WEB_HOST:-}
       LIBSYNC_WEB_OWNER: ${LIBSYNC_WEB_OWNER:-}
     volumes:

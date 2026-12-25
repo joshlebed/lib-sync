@@ -170,7 +170,7 @@ def test_viewer_assets_are_allowlisted(library, tmp_path, monkeypatch):
     csp = requests.get(url + "/").headers["Content-Security-Policy"]
     assert "script-src 'self'" in csp and "style-src 'self'" in csp
     monkeypatch.setattr(viewer, "__file__", str(tmp_path / "viewer.py"))
-    for name in ("tree", "filters", "table", "studio"):
+    for name in ("tree", "filters", "table", "studio", "spotify"):
         for ext in ("css", "js"):
             asset = f"{name}.{ext}"
             (tmp_path / asset).write_text(asset)

@@ -453,13 +453,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
 
-    def _json(self, data, status=200):
+    def _json(self, data, status=200, *, extra=None):
         if getattr(self, "_response_started", False):
             # A failed streamed download must end short, never append an error page.
             self.close_connection = True
             return
         payload = json.dumps(data).encode()
-        extra = {}
+        extra = dict(extra or {})
         if len(payload) > 65536 and "gzip" in self.headers.get(
             "Accept-Encoding", ""
         ).lower().replace(" ", "").split(","):

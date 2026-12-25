@@ -1,0 +1,63 @@
+#spOpen { font-size:12px; padding:5px 9px; color:var(--mint) }
+#spMobile { display:none }
+#spDialog {
+  padding:0; width:min(940px,95vw); height:min(760px,91dvh); max-height:96dvh;
+  background:var(--panel); overflow:hidden;
+}
+#spDialog[open] { display:flex; flex-direction:column }
+#spDialog :is(input,select,label) { margin:0 }
+#spDialog button { font-size:12px; flex:none }
+.spHead,.spSummary,.spTabs,.spTools,.spBottom,#spTitle,.spGroup,.spList label {
+  display:flex; align-items:center; gap:10px; min-width:0;
+}
+.spHead,.spSummary,.spTabs,.spTools,.spBottom { padding:12px 18px }
+.spHead { border-bottom:1px solid var(--line) }
+#spAccount { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#spClose { font-size:20px!important; padding:0 8px }
+.spSummary { justify-content:space-between; padding-block:16px; background:#1d202a }
+#spHeading { display:block; font-size:15px; margin-bottom:3px }
+#spDetail { white-space:pre-line }
+#spAction { padding:9px 14px }
+#spAlert { padding:8px 18px; background:#302821; color:#ffd49d }
+.spTabs { gap:16px; padding-block:0; border-bottom:1px solid var(--line); overflow-x:auto; flex:none }
+.spTabs button { color:var(--dim); border:none; background:none; padding:12px 0; border-radius:0; border-bottom:2px solid transparent }
+.spTabs [aria-pressed=true] { border-color:var(--accent); color:var(--accent) }
+.spTabs button:focus-visible { outline-offset:-2px }
+.spTools { gap:6px; padding-block:9px }
+#spSearch { flex:1 }
+#spFilter { max-width:45%; width:auto }
+#spRows { flex:1; overflow:auto; overscroll-behavior:contain; background:var(--base); scrollbar-color:#464958 var(--base) }
+.spGroup,.spList,.spSong,.spIssue { padding:8px 18px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.spGroup { background:#20222b; color:var(--accent); font-weight:600 }
+.spList,.spSong,.spIssue { display:grid; gap:12px; align-items:center; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto }
+#spDialog .spList label,#spDialog label.spGroup { display:flex; cursor:pointer }
+.spList input,.spGroup input { flex:none }
+.spList small,.spSong small { display:block; line-height:1.5 }
+#spRows a { color:var(--mint); text-decoration:none; font-weight:550; white-space:nowrap; font-size:12px }
+#spRows a:hover { text-decoration:underline }
+.spSong:focus-within,.spList:focus-within,.spSong:hover,.spList:hover { background:#23242e }
+#spRows .spWarning { color:#ffc582 }
+.spBottom { border-top:1px solid var(--line); padding-block:9px }
+.spEmpty { color:var(--dim); padding:38px 20px; text-align:center }
+@media(max-width:860px) {
+  #spMobile { display:block }
+  #spMobile,#history { font-size:11px; padding-inline:5px }
+}
+@media(max-width:650px) {
+  #spDialog { width:100vw; max-width:100vw; height:100dvh; max-height:100dvh; border-radius:0 }
+  .spSummary,.spHead,.spBottom,.spTools,.spTabs,.spList,.spSong,.spIssue,.spGroup { padding:8px 10px; gap:7px }
+  .spHead,.spSummary { flex-wrap:wrap }
+  #spAccount { max-width:27vw }
+  .spSummary>div { flex:1; min-width:152px }
+  #spAction { padding:7px }
+  .spTabs { padding-block:0; display:grid; grid-template-columns:1fr 1fr; gap:0 }
+  .spTabs button { padding:5px }
+  .spSong,.spList,.spIssue { grid-template-columns:1fr auto }
+  .spSong>div:nth-child(2),.spList>div { grid-row:2; grid-column:1/-1 }
+  #spReload { font-size:11px!important; padding-inline:5px }
+}
+@media(max-width:420px) {
+  #spAccount { flex-basis:100%; order:3; max-width:100% }
+  #spAccount:empty { display:none }
+  header .brand { display:none }
+}

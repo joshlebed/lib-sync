@@ -8,12 +8,15 @@ import os
 import re
 import threading
 from functools import lru_cache
+from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from libsync.hub import Hub, Problem, _Handler, _unique
 from libsync.media import TYPES, metadata
 from libsync.shell import bundle
+from libsync.spotify_cache import Spotify
 
 # Keep source paths, mapping notes and analysis data out of the browser response.
 ATTRIBUTES = {
@@ -305,6 +308,8 @@ class Browser(Catalog):
             self.command == "POST" and self.headers.get_all("Origin") != [origin]
         ):
             raise Problem(403, "Use the library origin")
+        if self.path.startswith("/spotify/"):
+            return self._spotify()
         if self.command in ("GET", "HEAD"):
             if self.path == "/":
                 self._shell()
@@ -315,13 +320,64 @@ class Browser(Catalog):
         if not self._browser_route():
             raise Problem(404, "Unknown endpoint")
 
+    def _spotify(self):
+        client = self.server.spotify
+        path, _, query = self.path.partition("?")
+        cookie_name = "__Host-libsync-spotify"
+        if self.command == "GET" and path == "/spotify/callback":
+            params = parse_qs(query, max_num_fields=8)
+            cookie = SimpleCookie(self.headers.get("Cookie", ""))
+            client.authorize(
+                params.get("state", [""])[0],
+                cookie[cookie_name].value if cookie_name in cookie else "",
+                params.get("code", [""])[0],
+            )
+            self._headers(
+                303,
+                0,
+                "text/plain",
+                {
+                    "Location": "/#spotify",
+                    "Referrer-Policy": "no-referrer",
+                    "Set-Cookie": f"{cookie_name}=; Max-Age=0; Secure; HttpOnly; Path=/; SameSite=Lax",
+                },
+            )
+            return
+        if self.command == "GET" and path in ("/spotify/status", "/spotify/results"):
+            self._json(client.status(results=path.endswith("/results")))
+            return
+        if self.command != "POST" or self.headers.get_all("X-libsync") != ["1"]:
+            raise Problem(403, "Start from the library.")
+        size = self._length()
+        if size > 65536:
+            raise ValueError
+        body = json.loads(self.rfile.read(size), object_pairs_hook=_unique)
+        if not isinstance(body, dict):
+            raise ValueError
+        if path == "/spotify/connect":
+            url, cookie = client.begin()
+            self._json(
+                {"url": url},
+                extra={
+                    "Set-Cookie": f"{cookie_name}={cookie}; Max-Age=600; Secure; HttpOnly; Path=/; SameSite=Lax"
+                },
+            )
+        elif path == "/spotify/disconnect":
+            client.disconnect()
+            self._json({})
+        elif path == "/spotify/sync":
+            self._json(client.start(body.get("selected"), body.get("pilot")), 202)
+        else:
+            raise Problem(404, "Unknown endpoint")
 
-def browser_server(hub, host, owner, address=("127.0.0.1", 0)):
+
+def browser_server(hub, host, owner, address=("127.0.0.1", 0), *, spotify_id=""):
     if not host.strip() or not owner.strip():
         raise ValueError("Configure a trusted browser origin and owner")
     bundle()
     server = ThreadingHTTPServer(address, Browser)
     server.hub = hub
+    server.spotify = Spotify(hub, host, spotify_id)
     server.host = host
     server.owner = owner
     server.index = None
@@ -334,8 +390,15 @@ if __name__ == "__main__":
     with serve(hub, os.environ["LIBSYNC_HUB_TOKEN"], ("0.0.0.0", 8787)) as api:
         if host := os.getenv("LIBSYNC_WEB_HOST"):
             with browser_server(
-                hub, host, os.environ["LIBSYNC_WEB_OWNER"], ("0.0.0.0", 8790)
+                hub,
+                host,
+                os.environ["LIBSYNC_WEB_OWNER"],
+                ("0.0.0.0", 8790),
+                spotify_id=os.getenv("LIBSYNC_SPOTIFY_CLIENT_ID", ""),
             ) as site:
+                threading.Thread(
+                    target=site.spotify.cleanup, args=(threading.Event(),), daemon=True
+                ).start()
                 threading.Thread(target=site.serve_forever, daemon=True).start()
                 api.serve_forever()
         else:
