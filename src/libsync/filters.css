@@ -31,3 +31,7 @@
   #filterPanel,#filterSummary { padding:0 8px 7px }
   #filterPanel select { max-width:132px }
 }
+#savedFilters { padding:4px 9px; font-size:12px }
+#presetList { max-height:42vh; overflow:auto }
+#presetList button:first-child { flex:1; text-align:left }
+#presetForm input { margin:0; flex:1 }

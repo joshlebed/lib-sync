@@ -1,0 +1,89 @@
+#studioToggle[aria-pressed=true] { background:var(--active); color:var(--accent); border-color:#706797 }
+.readonly #studioToggle { display:none }
+#studio { width:clamp(305px,24vw,390px); flex:none; background:#16171e; border-left:1px solid #353743; display:flex; flex-direction:column; min-height:0; font-size:12px }
+#studio .line { gap:6px }
+#studio button { font-size:12px; padding:5px 8px }
+#studio .studioTop { padding:10px 13px; border-bottom:1px solid var(--line) }
+#studio h2 { font-size:15px }
+#studio #hideStudio, #studio .target button { padding:1px 7px; font-size:18px }
+#studio .target { padding:12px 13px 0 }
+#studio .target .clip { display:block }
+#studio .target b { font-size:14px }
+#studio .target #clearMarks { padding:4px 6px; font-size:11px }
+#tools { padding:5px 13px 10px; border:0; margin:0; min-width:0; display:grid; gap:7px }
+#tools input { flex:1; padding:7px 9px }
+#stars { display:flex }
+#stars button { font-size:20px; padding:0 2px; line-height:1.4; background:none; border:none; color:#515563 }
+#stars button.lit,#stars button:hover { color:#ffc67c }
+#stars button:first-child { color:var(--dim); font-size:16px; padding:0 6px 0 2px }
+#starHint { margin-left:auto; font-size:11px }
+#palette { flex:1; overflow:auto; padding:0 13px 16px; scrollbar-color:#424552 transparent; border-top:1px solid var(--line); min-height:65px }
+#palette .over { font-size:10px; margin:14px 0 7px }
+.tagGroup { display:flex; flex-wrap:wrap; gap:6px }
+.tagChip { display:flex; max-width:100%; border:1px solid #383b47; border-radius:6px; background:#22242d }
+#studio .tagChip button { background:transparent; border:none; padding:5px 6px; color:#cdd0dd; font-weight:500; min-height:27px }
+#studio .tagChip button:hover { background:#ffffff0e }
+#studio .tagChip .applyTag { overflow:hidden; text-overflow:ellipsis; padding-left:8px }
+#studio .tagChip .pinTag { color:#898ea4; font-size:14px; padding:2px 6px 2px 3px; flex:none }
+#studio .tagChip:has(kbd) .pinTag { color:#ffca84 }
+.tagChip kbd { margin-right:5px; padding:0 3px; font-size:10px; color:var(--dim) }
+.tagChip small { margin-left:6px; font-size:10px; color:#ffcf91 }
+.tagChip:has([aria-pressed=true]) { background:#373150; border-color:#655d94 }
+#studio .applyTag[aria-pressed=true] { color:#e2dcff }
+.applyTag[aria-pressed=true]::before { content:'✓ '; color:var(--accent) }
+.tagChip:has([aria-pressed=mixed]) { border-color:#816246; background:#302921 }
+.studioBottom { padding:11px 13px; border-top:1px solid var(--line) }
+#studioHint { display:block; padding-top:6px; font-size:11px }
+.draftRow .col-title b::after { content:' •'; color:var(--mint) }
+.track .draftField { color:var(--mint) }
+#draftReview { width:min(660px,96vw) }
+#draftReview[open] { display:flex; flex-direction:column; max-height:88dvh }
+#diffs { overflow:auto; margin-top:14px }
+.diff { padding:10px 6px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.diff small { display:block }
+.diff button { float:right; font-size:11px; padding:3px 7px }
+.diffLine { display:grid; grid-template-columns:55px 1fr 16px 1fr; gap:8px; font-size:12px; margin-top:6px; color:var(--dim) }
+.diffLine ins { text-decoration:none; color:var(--mint) }
+.diffLine del { text-decoration:none; color:#eab4aa }
+#discardDraft { margin-right:auto; color:#ffb0a5 }
+@media(max-width:1350px) {
+ .tagging aside,.tagging #split { display:none }
+ .tagging #view { display:block; max-width:180px }
+ .tagging #heading { display:none }
+}
+@media(max-width:1110px) {
+ .tagging .bar { flex-wrap:wrap }
+ .tagging #view { max-width:130px }
+}
+@media(max-width:850px) {
+ .tagging main { flex-direction:column }
+ .tagging #studio { width:100%; height:55%; min-height:0; border-top:1px solid #444856; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto 1fr auto }
+ .tagging section { min-height:0 }
+ #studio .studioTop,#studio .target,#studio #tools,.studioBottom { grid-column:1; padding:5px 9px }
+ #palette { grid-column:2; grid-row:1/-1; border-left:1px solid var(--line) }
+ #studioHint { display:none }
+ #studio #tools { align-content:start; overflow:auto }
+}
+@media(max-width:650px) {
+ .tagging main { position:relative }
+ .tagging #studio { position:absolute; inset:0; height:100%; z-index:6; display:flex }
+ .tagging section { visibility:hidden }
+ .tagging #studio #tools { flex-shrink:0 }
+ #studio #tools,#studio .target,#studio .studioTop,.studioBottom { padding:8px 12px }
+ #studio .tagChip button { min-height:34px }
+ #studioHint { display:block }
+ #palette { min-height:0 }
+ #studio { overflow:auto }
+}
+#tools .advance { display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px; color:var(--dim) }
+#tools #rateNext { flex:none; width:auto; margin:0 1px 0 4px; accent-color:var(--accent) }
+.advance:has(:disabled) { opacity:.5 }
+#commonTags { max-height:15vh; overflow:auto; color:var(--accent) }
+#setForm input { flex:1; margin:0 }
+#setList { max-height:40vh; overflow:auto }
+.useSet { flex:1; text-align:left; white-space:normal; overflow-wrap:anywhere }
+.useSet small { display:block; margin-top:4px; font-weight:400 }
+.tagging .bar { flex-wrap:wrap }
+@media(min-width:1351px) and (max-width:1480px) {
+ .tagging #studio { width:310px }
+}

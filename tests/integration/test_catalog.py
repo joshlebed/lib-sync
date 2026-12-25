@@ -170,7 +170,7 @@ def test_viewer_assets_are_allowlisted(library, tmp_path, monkeypatch):
     csp = requests.get(url + "/").headers["Content-Security-Policy"]
     assert "script-src 'self'" in csp and "style-src 'self'" in csp
     monkeypatch.setattr(viewer, "__file__", str(tmp_path / "viewer.py"))
-    for name in ("tree", "filters", "table"):
+    for name in ("tree", "filters", "table", "studio"):
         for ext in ("css", "js"):
             asset = f"{name}.{ext}"
             (tmp_path / asset).write_text(asset)
@@ -356,4 +356,174 @@ def test_bulk_picker_browser(library):
         saved = {item["tags"]["title"]: item["tags"] for item in hub.state()["tracks"].values()}
         assert saved["First"]["labels"] == saved["Second"]["labels"] == "deep, bright"
         assert "labels" not in saved["Pending"]
+        browser.close()
+
+
+def test_session_rejects_stale_or_unsafe_patches(library):
+    hub, url, _ = library
+    initial = hub.state()
+    first, second, _ = initial["tracks"]
+
+    def save(patches, revision=1):
+        return requests.post(
+            url + "/edit",
+            headers={"X-libsync": "1"},
+            json={"revision": revision, "patches": patches},
+        )
+
+    for bad in [
+        {"rating": "6"},
+        {"labels": 1},
+        {"review": "approved"},
+        {"spotify": "x"},
+        {"genre": "a" * 4097},
+        {},
+    ]:
+        assert save({first: {"genre": "House"}, second: bad}).status_code == 400
+        assert hub.state() == initial
+    assert save({first: {"rating": "5"}, second: {"labels": "warm"}}).json() == {"revision": 2}
+    assert save({first: {"rating": "1"}}).status_code == 409
+    assert hub.state()["tracks"][first]["tags"]["rating"] == "5"
+    assert hub.state(1) == initial
+
+
+@pytest.mark.skipif(os.getenv("LIBSYNC_BROWSER_TEST") != "1", reason="requires browser")
+@pytest.mark.parametrize("width", [1440, 390])
+def test_studio_session(library, width):
+    from playwright.sync_api import expect, sync_playwright
+
+    hub, url, _ = library
+    state = hub.state()
+    ids = {v["tags"]["title"]: k for k, v in state["tracks"].items()}
+    state["tracks"][ids["First"]]["tags"].update(comments="/* warm / house */", spotify="keep")
+    state["tracks"][ids["Second"]]["tags"].update(labels="deep")
+    hub.commit({**state, "device": "lab"})
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=os.getenv("LIBSYNC_BROWSER_CHANNEL"))
+        p = browser.new_page(viewport={"width": width, "height": 800})
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.set_default_timeout(3000)
+        p.goto(url)
+        key = p.keyboard.press
+        p.locator(".track").first.focus()
+        key("Shift+ArrowDown")
+        key("b")
+        tag = p.locator('[data-tag-key="warm"].applyTag')
+        expect(tag).to_have_attribute("aria-pressed", "mixed")
+        tag.click()
+        expect(tag).to_have_attribute("aria-pressed", "true")
+        p.locator("#draftUndo").click()
+        expect(tag).to_have_attribute("aria-pressed", "mixed")
+        p.locator("#draftRedo").click()
+        p.locator("#genreDraft").fill("Disco")
+        p.locator("#setGenre").click()
+        p.locator("#clearMarks").click()
+        p.locator("#priorTarget").click()
+        p.locator('[aria-label="Pin deep"]').click()
+        key("Shift+1")
+        key("5")
+        expect(p.locator("#inspect")).to_have_text("Review 2")
+        assert hub.state()["revision"] == 2
+        p.locator("#inspect").click()
+        expect(p.locator(".diff")).to_have_count(2)
+        p.locator("#commitDraft").click()
+        expect(p.locator("#draftReview")).not_to_be_visible()
+        assert hub.state()["revision"] == 3
+        saved = hub.state()["tracks"]
+        a = saved[ids["First"]]["tags"]
+        b = saved[ids["Second"]]["tags"]
+        assert a["labels"] == "warm, house, deep" and a["rating"] == "5"
+        assert a["comments"] == "/* warm / house */" and a["spotify"] == "keep"
+        assert b["labels"] == "deep, warm" and "rating" not in b
+        assert a["genre"] == b["genre"] == "Disco"
+        assert saved[ids["Pending"]] == state["tracks"][ids["Pending"]]
+        assert not errors
+        browser.close()
+
+
+@pytest.mark.skipif(os.getenv("LIBSYNC_BROWSER_TEST") != "1", reason="requires browser")
+def test_draft_conflicts_and_saved_filter(library):
+    from playwright.sync_api import expect, sync_playwright
+
+    hub, url, _ = library
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=os.getenv("LIBSYNC_BROWSER_CHANNEL"))
+        p = browser.new_page()
+        p.set_default_timeout(3500)
+        p.goto(url)
+        p.locator(".track").first.focus()
+        key = p.keyboard.press
+        key("f")
+        p.locator("#needs").select_option("rating")
+        p.locator("#savedFilters").click()
+        p.locator("#presetName").fill("Rate these")
+        p.locator("#storePreset").click()
+        p.reload()
+        p.locator("#filterToggle").click()
+        p.locator("#savedFilters").click()
+        p.get_by_role("button", name="Rate these", exact=True).click()
+        expect(p.locator("#needs")).to_have_value("rating")
+        key("b")
+        key("4")
+        key("ArrowDown")
+        key("5")
+        key("Control+Enter")
+        state = hub.state()
+        first, second = sorted(
+            [t["tags"] for t in state["tracks"].values() if "review" not in t["tags"]],
+            key=lambda t: t["title"],
+        )
+        first["rating"] = "2"
+        second["genre"] = "New"
+        hub.commit({**state, "device": "other"})
+        p.locator("#commitDraft").click()
+        expect(p.locator("#draftError")).to_contain_text("Conflicting")
+        expect(p.locator("#commitDraft")).to_be_disabled()
+        p.get_by_role("button", name="Revert First").click()
+        p.locator("#commitDraft").click()
+        expect(p.locator("#draftReview")).not_to_be_visible()
+        tags = {v["tags"]["title"]: v["tags"] for v in hub.state()["tracks"].values()}
+        assert tags["First"]["rating"] == "2"
+        assert tags["Second"]["genre"] == "New" and tags["Second"]["rating"] == "5"
+        assert hub.state()["revision"] == 3
+        browser.close()
+
+
+@pytest.mark.skipif(os.getenv("LIBSYNC_BROWSER_TEST") != "1", reason="requires browser")
+def test_reuse_tag_set_rate_and_discard(library):
+    from playwright.sync_api import expect, sync_playwright
+
+    hub, url, _ = library
+    state = hub.state()
+    first, second = sorted(
+        [t["tags"] for t in state["tracks"].values() if "review" not in t["tags"]],
+        key=lambda t: t["title"],
+    )
+    first["labels"] = "warm, deep"
+    second["labels"] = "Deep, bright"
+    hub.commit({**state, "device": "lab"})
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=os.getenv("LIBSYNC_BROWSER_CHANNEL"))
+        p = browser.new_page()
+        p.goto(url)
+        p.locator("#studioToggle").click()
+        p.locator("#openSets").click()
+        p.locator("#setName").fill("Late")
+        p.locator("#saveSet").click()
+        p.locator("#closeSets").click()
+        p.reload()
+        p.locator("#studioToggle").click()
+        p.locator("#rateNext").check()
+        p.keyboard.press("4")
+        expect(p.locator("#targetName")).to_have_text("Second")
+        p.locator("#openSets").click()
+        p.locator(".useSet").click()
+        p.locator("#inspect").click()
+        expect(p.locator(".diffLine ins")).to_have_text(["4", "Deep, bright, warm"])
+        p.locator("#discardDraft").click()
+        expect(p.locator("#draftReview")).to_be_visible()
+        p.locator("#discardDraft").click()
+        expect(p.locator("#inspect")).to_be_disabled()
+        assert hub.state()["revision"] == 2
         browser.close()

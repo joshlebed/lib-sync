@@ -263,6 +263,7 @@ function windowRows(force=false,reuse=false) {
 }
 function updateActions() {
   transport();
+  studio.refresh();
   const count=selected.size;
   $('edit').textContent=count?'Edit '+count+(count===1?' track':' tracks'):'Edit tags';
   $('inLists').disabled=!visible.length;
@@ -281,7 +282,7 @@ function move(i,focus=true) {
   if(!entries.length) return;
   current=Math.max(0,Math.min(entries.length-1,i));
   const sc=$('scroll'), top=current*rowHeight();
-  const bottom=top+layout.height-sc.clientHeight+$('head').offsetHeight;
+  const bottom=top+rowHeight()-sc.clientHeight+$('head').offsetHeight;
   if(sc.scrollTop>top) sc.scrollTop=top;
   else if(sc.scrollTop<bottom) sc.scrollTop=bottom;
   windowRows();
@@ -425,6 +426,7 @@ function navigate(from,to) {
 function rebuild(initial,refresh=false) {
   const hadFocus=rows.contains(document.activeElement);
   const oldGroups=groups;
+  studio.index();
   $('revision').textContent='Revision '+catalog.revision;
   groups=collections.map(path=>({path,parts:[path],ids:[]}));
   for(const [id,t] of Object.entries(catalog.tracks)) {
@@ -652,9 +654,11 @@ function wireControls() {
     const key=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&key==='k'){
       e.preventDefault();
-      if(matchMedia('(max-width:860px)').matches)$('view').focus();else tree.find();
+      if(!$('studio').hidden&&!$('lists').offsetWidth)studio.close();
+      if(!$('lists').offsetWidth)$('view').focus();else tree.find();
       return;
     }
+    if(studio.keyboard(e))return;
     if(e.target.matches('input:not([type=checkbox]),select,textarea,audio'))return;
     if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();if(key==='arrowleft')navigate(past,future);else navigate(future,past);return;
@@ -700,6 +704,7 @@ function showCatalog(data,local=false) {
   document.body.classList.toggle('readonly',!!data.offline);
   notify(local?'Saved library · Connecting…':data.offline?'Offline · Saved revision '+data.revision+' · Read only. Reload to reconnect.':'');
   if(marked!==selected.size)notify('Library changed. Check the remaining selection before editing.',true);
+  studio.load();
   connectionStatus();
   if(first && local) $('revision').textContent='Saved · '+data.revision;
   else $('revision').textContent='Revision '+data.revision;

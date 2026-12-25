@@ -27,6 +27,12 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
           <option value="all">All</option><option value="any">Any</option>
         </select>
       </div>
+      <select id="needs" aria-label="Missing metadata">
+        <option value="">Any completeness</option>
+        <option value="labels">No tags</option><option value="rating">Unrated</option>
+        <option value="genre">No genre</option><option value="any">Needs tags, genre or rating</option>
+      </select>
+      <button id="savedFilters">Saved filters</button>
     </div>
     <div id="filterSummary" hidden>
       <div id="filterChips" role="group" aria-label="Active filters"></div>
@@ -35,6 +41,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
     </div>`;
   const get = id => root.querySelector('#' + id);
   const panel = get('filterPanel'), summary = get('filterSummary'), warning = get('filterWarning');
+  const needs=get('needs');
   const chips = get('filterChips'), clear = get('clearFilters');
   const min = get('bpmMin'), max = get('bpmMax'), key = get('keyFilter');
   const compatible = get('compatible'), rating = get('ratingFilter'), genre = get('genreFilter');
@@ -182,7 +189,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
       removeChip('BPM ' + bounds, () => { min.value = max.value = ''; });
     }
     if (!reference && key.value) removeChip(key.selectedOptions[0].text + (compatible.checked ? ' + compatible' : ''), () => { key.value = ''; });
-    for (const select of [genre,rating]) {
+    for (const select of [genre,rating,needs]) {
       if (select.value) removeChip(select.selectedOptions[0].text, () => { select.value = ''; });
     }
     for (const value of selected) removeChip(labels.get(value) || value, () => selected.delete(value));
@@ -196,6 +203,10 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
   function matches(id) {
     const row = index.get(id);
     if (!row || invalid) return false;
+    if(needs.value){
+      const gaps={labels:!row.tags.size,genre:!row.genre,rating:row.rating==='0'};
+      if(needs.value==='any'?!Object.values(gaps).some(Boolean):!gaps[needs.value])return false;
+    }
     if (useBpm && !(+row.bpm > 0 && +row.bpm >= lower && +row.bpm <= upper)) return false;
     if (allowedKeys.size && !allowedKeys.has(row.key)) return false;
     if (stars && !(stars === '0' ? row.rating === '0' : +row.rating >= +stars)) return false;
@@ -212,6 +223,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
     reference=null;
     search.value = min.value = max.value = genre.value = key.value = rating.value = label.value = '';
     compatible.checked = false;
+    needs.value='';
     mode.value = 'all';
     selected.clear();
     sync(emit);
@@ -219,7 +231,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
 
   function snapshot() {
     return {
-      reference, search:search.value, min:min.value, max:max.value, key:key.value, compatible:compatible.checked,
+      reference, needs:needs.value, search:search.value, min:min.value, max:max.value, key:key.value, compatible:compatible.checked,
       genre:genre.value, rating:rating.value, labels:[...selected], mode:mode.value
     };
   }
@@ -236,6 +248,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
       }
       select.value = value;
     }
+    needs.value=state.needs||'';
     rating.value = state.rating;
     mode.value = state.mode;
     compatible.checked = state.compatible;
@@ -271,7 +284,7 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
   };
   search.oninput = () => sync();
   for (const field of [min,max]) field.oninput = () => sync();
-  for (const field of [key,compatible,rating,genre,mode]) field.onchange = () => sync();
+  for (const field of [key,compatible,rating,genre,mode,needs]) field.onchange = () => sync();
   label.onchange = () => {
     if (label.value) selected.add(label.value);
     label.value = '';
@@ -280,6 +293,60 @@ function libraryFilters({root, search, onChange, onExit, onUnmatch, onResults}) 
   clear.onclick = () => {
     reset();
     search.focus();
+  };
+  const presets=$('presets'), storage='libsync.filters.1';
+  let saved=[];
+  try{
+    const parsed=JSON.parse(localStorage.getItem(storage));
+    if(Array.isArray(parsed))saved=parsed.filter(p=>typeof p?.name==='string'&&Array.isArray(p.state?.labels));
+  }catch{}
+  function persist(next){
+    try{localStorage.setItem(storage,JSON.stringify(next));}
+    catch{$('presetError').textContent='Browser storage is unavailable.';return;}
+    saved=next;
+    drawSaved();
+  }
+  function drawSaved(){
+    const list=$('presetList');
+    list.replaceChildren();
+    for(const item of saved){
+      const row=node('div','line');
+      const use=node('button','clip',item.name), remove=node('button','','Delete');
+      use.onclick=()=>{
+        restore(item.state,true);
+        presets.close();
+        onResults();
+      };
+      remove.setAttribute('aria-label','Delete '+item.name);
+      remove.onclick=()=>{
+        if(remove.textContent==='Confirm')persist(saved.filter(p=>p!==item));
+        else remove.textContent='Confirm';
+      };
+      row.append(use,remove);
+      list.append(row);
+    }
+    if(!saved.length)list.textContent='No saved filters yet.';
+  }
+  get('savedFilters').onclick=()=>{
+    $('presetError').textContent='';
+    $('presetName').value='';
+    $('storePreset').disabled=invalid||summary.hidden;
+    $('presetName').disabled=invalid||summary.hidden;
+    $('presetName').placeholder=invalid||summary.hidden?'Set filters or search first':'Name this filter';
+    drawSaved();
+    presets.showModal();
+  };
+  $('presetClose').onclick=()=>presets.close();
+  $('presetForm').onsubmit=e=>{
+    e.preventDefault();
+    const name=$('presetName').value.trim();
+    if(!name||summary.hidden||invalid)return;
+    if(saved.some(p=>fold(p.name)===fold(name))){
+      $('presetError').textContent='That name is taken.';return;
+    }
+    $('presetError').textContent='';
+    persist([...saved,{name,state:{...snapshot(),reference:null}}]);
+    $('presetName').value='';
   };
   expand(false);
   sync(false);

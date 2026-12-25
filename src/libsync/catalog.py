@@ -114,7 +114,31 @@ def display_catalog(state, sidecar):
     }
 
 
+def edit_session(hub, revision, patches):
+    """Apply the reviewed per-track fields in a single optimistic revision."""
+    if type(revision) is not int or not isinstance(patches, dict) or not patches:
+        raise ValueError
+    state = hub.state()
+    if revision != state["revision"]:
+        raise Problem(409, "Library changed. Review your draft again.")
+    for uid, fields in patches.items():
+        if (
+            uid not in state["tracks"]
+            or not isinstance(fields, dict)
+            or not fields
+            or fields.keys() - {"labels", "genre", "rating"}
+            or not all(isinstance(v, str) and len(v) <= 4096 for v in fields.values())
+            or ("rating" in fields and fields["rating"] not in {"0", "1", "2", "3", "4", "5"})
+        ):
+            raise ValueError
+        state["tracks"][uid]["tags"].update(fields)
+    new = hub.commit({**state, "device": "libsync tagging"})
+    return {"revision": new["revision"]}
+
+
 def edit(hub, payload):
+    if isinstance(payload, dict) and set(payload) == {"revision", "patches"}:
+        return edit_session(hub, payload["revision"], payload["patches"])
     if not isinstance(payload, dict) or set(payload) != {"ids", "revision", "changes"}:
         raise ValueError
     ids, changes = payload["ids"], payload["changes"]

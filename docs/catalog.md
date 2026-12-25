@@ -74,6 +74,40 @@ these ports. Test recovery in a new directory and database per the
 original recovery kit and laptop recovery copies private.
 
 
+## Tag a crate
+
+Press **B** to open Tagging. With no marks, edits target the cursor. Mark
+several tracks with **X** or Shift+arrows to change them together. Check
+the target names in the panel. Clear marks to return to a single track.
+
+- Use **G** to find a tag. Enter applies a match. Use Create for a new
+  name. A checked tag applies to every target. A fraction shows partial
+  coverage. Click a partial tag to fill gaps, click a checked tag to
+  remove it, or Option-click to remove it from all targets.
+- Star up to nine favorites. **Shift+1** through **Shift+9** toggle the
+  numbered tags. **Tag sets** saves the tags shared by the targets as a
+  named combination. Applying a set retains each track's other tags.
+- Press **1–5** to rate or **0** to clear. **Rate & next** advances after
+  each single-track rating. Type a genre and press Enter to stage it.
+- **Command+Z** undoes a draft action. Add Shift to redo. Green dots mark
+  staged tracks. Search, sorting and filters use the saved catalog so the
+  queue stays still during a pass. Closing the panel keeps the draft.
+- **Command+Enter** opens Review from the table. Check the before and
+  after values across all playlists. Revert individual tracks or save
+  everything in one revision. A concurrent change to a field you edited
+  blocks the save until you revert the conflicting track. Unrelated
+  changes are retained. On Windows or Linux use Ctrl in place of Command.
+
+Drafts live only in the tab. Save before reloading or closing. A save
+updates the hub immediately. Laptop sync and Rekordbox remain separate.
+The original **E** editor and **T** picker still support direct edits
+outside a draft.
+
+Use **F** to find unrated tracks, missing genres or missing tags. Combine
+these with other filters and search. **Saved filters** stores a named
+combination to apply in any playlist. Filter presets, starred tags and tag
+sets are preferences local to that browser. They do not change playlists.
+
 ## Browse and build a track selection
 
 With the helper running, the saved library can appear while connecting.

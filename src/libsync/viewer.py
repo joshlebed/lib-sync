@@ -187,7 +187,7 @@ class Viewer(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 self.wfile.write(page)
             return
-        elif asset := re.fullmatch(r"/(?:tree|filters|table)\.(js|css)", self.path):
+        elif asset := re.fullmatch(r"/(?:tree|filters|table|studio)\.(js|css)", self.path):
             try:
                 data = Path(__file__).with_name(self.path[1:]).read_bytes()
             except OSError:

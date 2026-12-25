@@ -106,6 +106,7 @@ textarea { resize:vertical }
 <link rel="stylesheet" href="/tree.css">
 <link rel="stylesheet" href="/filters.css">
 <link rel="stylesheet" href="/table.css">
+<link rel="stylesheet" href="/studio.css">
 <header>
   <div class="brand line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><h1>libsync</h1></div>
   <button id="back" title="Previous view (Alt + Left)" aria-label="Previous view" disabled>‹</button><button id="forward" title="Next view (Alt + Right)" aria-label="Next view" disabled>›</button>
@@ -128,6 +129,7 @@ textarea { resize:vertical }
       <div id="heading" class="clip"><div id="crumb" class="clip sub"></div><h2 id="title" class="clip">Library</h2></div>
       <small id="count" role="status"></small>
       <div class="push"></div>
+      <button id="studioToggle" aria-pressed="false" aria-controls="studio" title="Tagging workspace (B)" disabled>Tagging</button>
       <button id="match" disabled title="Compatible key and ±3% BPM for the focused track (M)">Match</button>
       <button id="filterToggle" title="Filter tracks (F)">Filters</button>
       <button id="columns" title="Sort and customize columns" aria-label="Sort and customize columns">Columns</button>
@@ -142,7 +144,49 @@ textarea { resize:vertical }
     <div id="empty">Loading library…</div>
     <div id="statusbar"><span id="summary"></span><button id="allMatches" hidden></button><button id="inLists" disabled title="Playlists containing the focused track (P)">In playlists</button><button id="resetSort" hidden></button><button id="reveal" hidden>Show playing</button></div>
   </section>
+  <div id="studio" role="region" aria-label="Tagging workspace" hidden>
+    <div class="line studioTop"><h2>Tagging</h2><small id="scope" class="push"></small><button id="hideStudio" aria-label="Close tagging panel">×</button></div>
+    <div class="line target">
+      <div class="clip"><b id="targetName" class="clip"></b><small class="clip" id="targetInfo"></small></div>
+      <button class="push" id="clearMarks" hidden>Clear marks</button>
+      <button id="priorTarget" aria-label="Previous tagging target">‹</button>
+      <button id="nextTarget" aria-label="Next tagging target">›</button>
+    </div>
+    <fieldset id="tools">
+      <div class="line"><div id="stars" role="group" aria-label="Rate tracks"></div><small id="starHint"></small><label class="advance"><input type="checkbox" id="rateNext">Rate &amp; next</label></div>
+      <form class="line" id="genreForm">
+        <input id="genreDraft" aria-label="Genre to apply" list="studioGenres" maxlength="255" autocomplete="off">
+        <datalist id="studioGenres"></datalist><button id="setGenre" disabled>Set genre</button>
+      </form>
+      <div class="line"><input type="search" id="findTag" aria-label="Find or create session tag" placeholder="Find or create a tag…" autocomplete="off" maxlength="120"><button id="newTag" hidden>Create</button><button id="openSets" title="Save and reuse tag combinations">Tag sets</button></div>
+    </fieldset>
+    <div id="palette"></div>
+    <div class="studioBottom">
+      <div class="line"><button id="draftUndo" title="Undo last change (⌘Z)">Undo</button><button id="draftRedo" title="Redo change (⇧⌘Z)">Redo</button><button id="inspect" class="primary push">Review</button></div>
+      <small id="studioHint" role="status"></small>
+    </div>
+  </div>
 </main>
+<dialog id="sets" aria-labelledby="setsTitle">
+  <h2 id="setsTitle">Tag sets</h2>
+  <p class="sub">Save shared tags in this browser. Applying a set adds its tags and keeps the others.</p>
+  <p id="commonTags"></p>
+  <form id="setForm" class="line"><input id="setName" aria-label="Set name" placeholder="Name this set" required maxlength="50"><button class="primary" id="saveSet">Save set</button></form>
+  <p id="setError" class="error" role="alert"></p><div id="setList"></div>
+  <div class="line"><button id="closeSets">Close</button></div>
+</dialog>
+<dialog id="presets" aria-labelledby="presetTitle">
+  <h2 id="presetTitle">Saved filters</h2>
+  <p class="sub">Reuse a search and its filters in any playlist. Saved in this browser.</p>
+  <form id="presetForm" class="line"><input id="presetName" required maxlength="60" aria-label="Filter name"><button id="storePreset" class="primary">Save current</button></form>
+  <p id="presetError" role="alert" class="error"></p><div id="presetList"></div>
+  <div class="line"><button id="presetClose">Close</button></div>
+</dialog>
+<dialog id="draftReview" aria-labelledby="reviewHeading">
+  <h2 id="reviewHeading"></h2><p class="sub" id="reviewInfo"></p>
+  <div id="diffs"></div><p class="error" id="draftError" role="alert"></p>
+  <div class="line"><button id="discardDraft">Discard draft</button><button id="returnDraft" autofocus>Back</button><button id="commitDraft" class="primary">Save changes</button></div>
+</dialog>
 <footer>
   <div id="art" class="art"></div>
   <button id="now" class="clip" disabled><b>Ready to play</b><div class="sub">Enter plays · Space pauses</div></button>
@@ -211,6 +255,8 @@ textarea { resize:vertical }
   <p><kbd>A</kbd> Approve · <kbd>D</kbd> Dismiss in review queue, with confirmation</p>
   <p><kbd>Space</kbd> Pause or resume · <kbd>Enter</kbd> Play focused &nbsp; <kbd>X</kbd> Toggle selection</p>
   <p><kbd>⌘ / Ctrl</kbd> + <kbd>A</kbd> Select filtered &nbsp; <kbd>Esc</kbd> Clear</p>
+  <p><kbd>B</kbd> Tagging panel · <kbd>G</kbd> Find tag · <kbd>0–5</kbd> Rate · <kbd>Shift + 1–9</kbd> Toggle pinned tag</p>
+  <p><kbd>⌘ / Ctrl Z</kbd> Undo draft · Add Shift to redo · <kbd>⌘ / Ctrl Enter</kbd> Review</p>
   <p><kbd>E</kbd> Edit marked tracks or cursor · <kbd>T</kbd> Find tags</p>
   <p><kbd>⌘ / Ctrl C</kbd> Copy artist and title · <kbd>Shift + click</kbd> Select range</p>
   <p><kbd>Home / End</kbd> First or last · <kbd>PgUp / PgDn</kbd> Jump by a page</p>
@@ -228,6 +274,7 @@ textarea { resize:vertical }
 <script src="/tree.js"></script>
 <script src="/filters.js"></script>
 <script src="/table.js"></script>
+<script src="/studio.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -257,7 +304,7 @@ async function request(path, body) {
   const response = await fetch(path, body ? {
     method:'POST', headers:{'Content-Type':'application/json','X-libsync':'1'}, body:JSON.stringify(body)
   } : {cache:'no-store'});
-  if (response.status === 409) throw Error('The library changed. Reload and review your selection again.');
+  if (response.status === 409) throw Object.assign(Error('The library changed. Reload and review your selection again.'),{status:409});
   if (!response.ok) throw Error('Request failed ('+response.status+'). Reload to check the latest version.');
   const data = await response.json();
   if (data.error) throw Error(data.error);
@@ -390,7 +437,7 @@ function listen(id,restart=false,index=current) {
   audio.play().catch(e => { if (e.name !== 'AbortError') notify('Unable to play this track.',true); });
 }
 const tagSearch=$('tagSearch'), tagList=$('tagList'), draft=form.elements.labels;
-function tagNames(value) {
+function tagNames(value="") {
   return value.split(',').map(s=>s.trim()).filter(Boolean);
 }
 function prepareTags(ids) {
@@ -505,6 +552,7 @@ function openTagPicker() {
 }
 function openEdit(review) {
   if (!catalog || catalog.offline || !visible.length) return;
+  if(studio.pending()){studio.review();return;}
   const ids = selected.size ? [...selected] : [visible[current]];
   const action = review === 'approved' ? 'Approve' : review ? 'Dismiss' : 'Edit tags for';
   $('action').textContent = action+' '+ids.length+' track'+(ids.length === 1 ? '' : 's');
@@ -599,6 +647,7 @@ $('history').onclick = async () => {
     }
   } catch (error) { $('entries').textContent = error.message; }
 };
+const studio=taggingStudio();
 startLibrary();
 </script>
 </html>
